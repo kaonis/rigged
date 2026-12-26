@@ -9,7 +9,7 @@ function slide({ blocks, spots }: Request, kind: 'hop' | 'free' = 'hop'): Throw 
     const [x, z] = spots[i % Math.max(1, spots.length)] ?? [b.x + 1, b.z]
     for (let f = 0; f < FRAMES; f++) frames.set(f < 100 ? [b.x, 0.5, b.z, 0, 0, 0, 1] : [x, 0.5, z, 0, 0, 0, 1], (i * FRAMES + f) * STRIDE)
   })
-  return { info: blocks.map((_, block) => ({ kind, block })), frames, filled: spots.length, strays: 0, crashes: 0, made: 1 }
+  return { info: blocks.map((_, block) => ({ kind, block, turn: [0, 0, 0, 1] })), frames, filled: spots.length, strays: 0, crashes: 0, made: 1 }
 }
 
 function setup(plan = async (r: Request) => slide(r)) {

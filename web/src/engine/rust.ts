@@ -5,7 +5,10 @@ export const FRAMES = 300
 export const HIT = 48
 export const STRIDE = 7
 
-export type Block = { x: number; z: number; yaw: number }
+/** A rotation: x y z w. */
+export type Turn = [x: number, y: number, z: number, w: number]
+/** A block lying on the table, on any of its sides. */
+export type Block = { x: number; z: number; q: Turn }
 export type Spot = [x: number, z: number]
 export type Point = { x: number; z: number }
 
@@ -15,7 +18,8 @@ export type Kind = (typeof KINDS)[number]
 
 export type Throw = {
   /** `block` is the block's number on the table before the throw, or -1 if it came from outside. */
-  info: { kind: Kind; block: number }[]
+  /** `turn` is how the painted cube sits in the recorded one. */
+  info: { kind: Kind; block: number; turn: Turn }[]
   /** x y z, qx qy qz qw: 300 frames for the first block, then the second, and so on. */
   frames: Float32Array<ArrayBuffer>
   filled: number
@@ -25,7 +29,12 @@ export type Throw = {
   made: number
 }
 
-export type Request = { blocks: Block[]; spots: Spot[]; hit: Point; view: ArrayLike<number>; seed: number }
+export type Request = { blocks: Block[]; spots: Spot[]; sides: number[]; hit: Point; view: ArrayLike<number>; seed: number }
+
+/** First `b`, then `a`. */
+export function times([ax, ay, az, aw]: Turn, [bx, by, bz, bw]: Turn): Turn {
+  return [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz]
+}
 
 type Exports = {
   memory: WebAssembly.Memory
@@ -58,8 +67,8 @@ export class Rust {
     return this.withBytes(this.pack(r), (at) => this.read(this.rust.honest(at, r.blocks.length, r.seed)))
   }
 
-  private pack({ blocks, spots, hit, view }: Request): Uint8Array {
-    const floats = Float32Array.of(hit.x, hit.z, ...Array.from(view), ...blocks.flatMap((b) => [b.x, b.z, b.yaw]), ...spots.flat())
+  private pack({ blocks, spots, sides, hit, view }: Request): Uint8Array {
+    const floats = Float32Array.of(hit.x, hit.z, ...Array.from(view), ...blocks.flatMap((b) => [b.x, b.z, ...b.q]), ...spots.flat(), ...sides)
     return new Uint8Array(floats.buffer)
   }
 
@@ -73,10 +82,10 @@ export class Rust {
 
   private read(at: number): Throw {
     const [n, filled, strays, crashes, made] = new Float32Array(this.rust.memory.buffer, at, 5)
-    const info = new Float32Array(this.rust.memory.buffer, at + 20, n * 2)
+    const info = new Float32Array(this.rust.memory.buffer, at + 20, n * 6)
     return {
-      info: Array.from({ length: n }, (_, i) => ({ kind: KINDS[info[i * 2]], block: info[i * 2 + 1] })),
-      frames: new Float32Array(this.rust.memory.buffer, at + 20 + n * 8, n * FRAMES * STRIDE).slice(),
+      info: Array.from({ length: n }, (_, i) => ({ kind: KINDS[info[i * 6]], block: info[i * 6 + 1], turn: [...info.subarray(i * 6 + 2, i * 6 + 6)] as Turn })),
+      frames: new Float32Array(this.rust.memory.buffer, at + 20 + n * 24, n * FRAMES * STRIDE).slice(),
       filled,
       strays,
       crashes,

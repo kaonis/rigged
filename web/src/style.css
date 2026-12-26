@@ -75,6 +75,35 @@ button {
   background: var(--deep);
 }
 
+/* One button for each side of a block. */
+.paints {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.25rem;
+  pointer-events: auto;
+}
+.paints button {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0.5rem solid transparent;
+  border-radius: 14px;
+  background-clip: padding-box !important;
+  position: relative;
+}
+.paints .rainbow {
+  background: linear-gradient(90deg, #ff7fae 17%, #ee2f1b 0 33%, #ff7a00 0 50%, #ffc21a 0 67%, #fff0cc 0 83%, #35d0a0 0);
+}
+.paints button[aria-pressed='true'] {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border: 3px solid var(--paper);
+    border-radius: 11px;
+  }
+}
+
 /* The name box and the button are painted wood, like the blocks. The button goes down when you press it. */
 form {
   display: flex;

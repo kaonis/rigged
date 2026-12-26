@@ -1,26 +1,24 @@
 /** What happens when: falling, landing, rewinding. Knows nothing about drawing, sound or the page. */
-import { FRAMES, HIT, KINDS, STRIDE, type Block, type Kind, type Point, type Request, type Throw } from '../engine/rust.ts'
+import { FRAMES, HIT, KINDS, STRIDE, times, type Block, type Kind, type Point, type Request, type Throw, type Turn } from '../engine/rust.ts'
 import type { Letters, Size } from '../letters.ts'
+import { sidesFor, type Paint } from '../paint.ts'
 import { ballY, choosePlace, gapNear } from './ball.ts'
 
-export type Coloured = Block & { colour: number }
-export const COLOURS = 6
-
 /** One finished recording of a throw, with what is needed to show it. */
-export type Take = { kind: 'rigged' | 'honest'; result: Throw; colours: number[]; end: number; knocks: Float32Array }
+export type Take = { kind: 'rigged' | 'honest'; result: Throw; end: number; knocks: Float32Array }
 
 /** One ball, dropped once. It can be shown rigged and honest, from the same start. */
-export type Round = { name: string; before: Coloured[]; from: Size; to: Size; hit: Point; rigged: Take | null }
+export type Round = { name: string; before: Block[]; from: Size; to: Size; hit: Point; rigged: Take | null }
 
 type State =
-  | { is: 'still'; blocks: Coloured[]; size: Size }
+  | { is: 'still'; blocks: Block[]; size: Size }
   | { is: 'falling'; round: Round; kind: Take['kind']; take: Take | null; frame: number }
   | { is: 'landed'; round: Round; take: Take }
   | { is: 'rewinding'; round: Round; take: Take; part: number; then: () => void }
 
 /** What to draw. `glide` goes from 0 to 1 while the camera moves from `from` to `to`. */
 export type Picture = {
-  blocks: { is: 'lying'; list: Coloured[] } | { is: 'moving'; take: Take; frame: number }
+  blocks: { is: 'lying'; list: Block[] } | { is: 'moving'; take: Take; frame: number }
   ball: { x: number; y: number; z: number } | null
   from: Size
   to: Size
@@ -37,6 +35,10 @@ export type Help = {
   random(): number
 }
 
+/** Turns that bring each side to the top. The same as `upright` in crates/core/src/cube.rs. */
+const S = Math.SQRT1_2
+const UPRIGHT: Turn[] = [[0, 0, S, S], [0, 0, -S, S], [0, 0, 0, 1], [1, 0, 0, 0], [-S, 0, 0, S], [S, 0, 0, S]]
+
 /** The ball waits here if the plan is not ready: just above the table. */
 const WAIT = HIT - 3
 /** The camera has arrived by this frame. Blocks from outside are drawn from here on, when they are out of view. */
@@ -47,6 +49,8 @@ export class Game {
   private state: State
   private waiting: string | null = null
   private aim: Point | null = null
+  /** What the next throw should look like from above. */
+  paint: Paint = 'rainbow'
   onchange = () => {}
   onhit = () => {}
   onknock = (_count: number, _strength: number) => {}
@@ -56,7 +60,11 @@ export class Game {
   constructor(help: Help, first: string) {
     this.help = help
     const { spots, size } = help.letters(first)
-    const lie = ([x, z]: [number, number]): Coloured => ({ x, z, yaw: help.random() * 1.57, colour: this.anyColour() })
+    // Any side up, turned any way.
+    const lie = ([x, z]: [number, number]): Block => {
+      const yaw = help.random() * Math.PI
+      return { x, z, q: times([0, Math.sin(yaw), 0, Math.cos(yaw)], UPRIGHT[Math.floor(help.random() * 6)]) }
+    }
     this.state = { is: 'still', size, blocks: spots.map(lie) }
   }
 
@@ -103,7 +111,7 @@ export class Game {
       this.rewind(() => (this.state = { is: 'falling', round, kind: 'rigged', take: round.rigged, frame: 0 }))
     } else {
       const falling: State = { is: 'falling', round, kind: 'honest', take: null, frame: 0 }
-      this.expect(falling, this.help.honest({ blocks: round.before, spots: [], hit: round.hit, view: this.help.view(round.to), seed: this.seed() }))
+      this.expect(falling, this.help.honest({ blocks: round.before, spots: [], sides: [], hit: round.hit, view: this.help.view(round.to), seed: this.seed() }))
       this.rewind(() => (this.state = falling))
     }
     this.onchange()
@@ -161,10 +169,9 @@ export class Game {
   // ---- inside
 
   private seed = () => Math.floor(this.help.random() * 2 ** 32)
-  private anyColour = () => Math.floor(this.help.random() * COLOURS)
 
   /** The table the next ball falls on: after an honest throw, the one before it. */
-  private start(): { blocks: Coloured[]; size: Size } {
+  private start(): { blocks: Block[]; size: Size } {
     const s = this.state
     if (s.is === 'still') return s
     if (s.is !== 'landed' || s.take.kind === 'honest') return { blocks: s.round.before, size: s.round.from }
@@ -179,15 +186,14 @@ export class Game {
     const round: Round = { name, before: blocks, from, to, hit, rigged: null }
     const falling: State = { is: 'falling', round, kind: 'rigged', take: null, frame: 0 }
     this.state = falling
-    this.expect(falling, this.help.plan({ blocks, spots, hit, view: this.help.view(to), seed: this.seed() }))
+    this.expect(falling, this.help.plan({ blocks, spots, sides: sidesFor(this.paint, spots), hit, view: this.help.view(to), seed: this.seed() }))
   }
 
   private expect(falling: State & { is: 'falling' }, result: Promise<Throw>) {
     const { round, kind } = falling
     result.then(
       (r) => {
-        const colours = r.info.map((i) => (i.block >= 0 ? round.before[i.block].colour : this.anyColour()))
-        falling.take = { kind, result: r, colours, ...movement(r) }
+        falling.take = { kind, result: r, ...movement(r) }
         if (kind === 'rigged') round.rigged = falling.take
         this.onchange()
       },
@@ -239,11 +245,11 @@ function movement({ info, frames }: Throw): { end: number; knocks: Float32Array 
 }
 
 /** The blocks that are in the picture after a throw. */
-function visible({ result, colours }: Take, view: ArrayLike<number>): Coloured[] {
+function visible({ result }: Take, view: ArrayLike<number>): Block[] {
   const { info, frames } = result
-  const all = info.map((_, i): Coloured => {
+  const all = info.map(({ turn }, i): Block => {
     const k = (i * FRAMES + FRAMES - 1) * STRIDE
-    return { x: frames[k], z: frames[k + 2], yaw: yawOf(frames.subarray(k + 3, k + 7)), colour: colours[i] }
+    return { x: frames[k], z: frames[k + 2], q: times([...frames.subarray(k + 3, k + 7)] as Turn, turn) }
   })
   return all.filter((b) => sees(view, b.x, b.z))
 }
@@ -253,15 +259,4 @@ export function sees(m: ArrayLike<number>, x: number, z: number): boolean {
   const row = (r: number) => m[r] * x + m[r + 4] * 0.5 + m[r + 8] * z + m[r + 12]
   const w = row(3)
   return w <= 0 || (Math.abs(row(0) / w) < 1.07 && Math.abs(row(1) / w) < 1.08)
-}
-
-/** Which way a block lying on any of its sides is turned: the direction of a side that is level. */
-function yawOf([x, y, z, w]: Float32Array): number {
-  const sides = [
-    [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)],
-    [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)],
-    [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)],
-  ]
-  const level = sides.find((s) => Math.abs(s[1]) < 0.5)!
-  return Math.atan2(-level[2], level[0])
 }

@@ -10,6 +10,7 @@ Automatic tests hold the code to these.
 
 - A recording may be turned, mirrored and given a start time and place. It is never bent, blended, sped up or slowed down.
 - Blocks may touch only if they were recorded touching. All others have to miss each other, checked between frames too.
+- Every block is painted alike, one colour per side, and keeps its paint. The colour you ask for lands on top because the page only picks recordings that roll the block that way. A block from outside is turned before it comes into view.
 - The ball is the cue. It doesn't push the blocks into place, and no block passes through it.
 - "Same throw, no cheating" is live physics: every block gets a random kick and can hit any other.
 

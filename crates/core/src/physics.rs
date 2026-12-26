@@ -64,7 +64,7 @@ pub fn honest(blocks: &[Block], hit: Hit, seed: u64) -> Vec<Pose> {
     const STEPS: usize = 8;
     let mut rng = Rng::new(seed);
     let mut world = table(60 * STEPS);
-    let bodies: Vec<_> = blocks.iter().map(|b| add_block(&mut world, &Pose::flat(b.x, b.z, b.yaw))).collect();
+    let bodies: Vec<_> = blocks.iter().map(|b| add_block(&mut world, &b.pose())).collect();
     let ball_at = |f: f32| Vec3::new(hit.x, ball_y(f), hit.z);
     let ball = world.insert_body(RigidBodyBuilder::kinematic_position_based().translation(ball_at(0.0)));
     world.insert_collider(ColliderBuilder::ball(BALL_R).friction(0.4).restitution(0.2), Some(ball));
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn honest_throws_are_repeatable_and_stay_out_of_the_ball() {
-        let blocks: Vec<_> = (0..40).map(|i| Block { x: (i % 8) as f32 * 3.0 - 10.0, z: (i / 8) as f32 * 3.0 - 6.0, yaw: 0.3 }).collect();
+        let blocks: Vec<_> = (0..40).map(|i| Block::new((i % 8) as f32 * 3.0 - 10.0, (i / 8) as f32 * 3.0 - 6.0, 0.3, 2)).collect();
         let hit = Hit { x: 0.5, z: 10.0 };
         let a = honest(&blocks, hit, 5);
         assert_eq!(a, honest(&blocks, hit, 5));

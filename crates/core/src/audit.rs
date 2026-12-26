@@ -1,5 +1,5 @@
 //! The honesty tests. They know nothing about how the planner works: they look at the finished throw.
-use crate::cube::{Pose, REACH, gap};
+use crate::cube::{Pose, REACH, direction, gap, side_up, times};
 use crate::hops::Library;
 use crate::planner::{Kind, Plan, Request};
 use crate::{BALL_R, F, HIT, ball_y};
@@ -16,6 +16,10 @@ pub struct Report {
     pub in_ball: usize,
     /// Blocks from outside that were in the picture when they should have been out of it.
     pub popped_in: usize,
+    /// Blocks whose paint is not where it was before the throw, or doesn't sit squarely on the cube.
+    pub repainted: usize,
+    /// Blocks that end in a letter with the wrong side on top.
+    pub wrong_side: usize,
 }
 
 /// Looks eight times per frame.
@@ -30,12 +34,22 @@ pub fn check(lib: &Library, req: &Request, plan: &Plan) -> Report {
             (Some(lay), _) => lib.place(&lay, &mut path),
             (None, b) => {
                 let b = req.blocks[b.unwrap()];
-                path.fill(Pose::flat(b.x, b.z, b.yaw));
+                path.fill(b.pose());
             }
         }
         let start = path[0].p;
         let same_start = info.block.is_none_or(|b| (req.blocks[b].x - start[0]).hypot(req.blocks[b].z - start[2]) < 0.02);
         report.off_recording += (path != plan.path(i) || !same_start) as usize;
+        let square = (0..6).all(|s| direction(info.turn, s).iter().filter(|v| v.abs() > 0.999).count() == 1);
+        let painted = |at: Pose| times(at.q, info.turn);
+        let same_paint = info.block.is_none_or(|b| (0..6).all(|s| {
+            let (now, was) = (direction(painted(path[0]), s), direction(req.blocks[b].q, s));
+            (0..3).all(|k| (now[k] - was[k]).abs() < 0.01)
+        }));
+        report.repainted += !(square && same_paint) as usize;
+        let end = path[F - 1];
+        let spot = req.spots.iter().position(|s| (s[0] - end.p[0]).hypot(s[1] - end.p[2]) < 0.5);
+        report.wrong_side += spot.is_some_and(|s| side_up(painted(end)) != req.sides[s]) as usize;
         report.popped_in += (matches!(info.kind, Kind::In | Kind::Crash) && req.view.sees(start[0], start[2])) as usize;
     }
     let mut deep = vec![false; n];

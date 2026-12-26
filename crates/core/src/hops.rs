@@ -1,5 +1,5 @@
 //! The recorded hops. Each one is a real, unedited recording of blocks jumping on an empty table.
-use crate::cube::Pose;
+use crate::cube::{Pose, side_up};
 use crate::{F, rng::Rng};
 
 /// Steps per block for stored positions, and per unit for stored rotations.
@@ -72,6 +72,11 @@ impl Library {
     pub fn end(&self, hop: u32) -> [f32; 2] {
         let p = self.frame(hop, usize::MAX).p;
         [p[0], p[2]]
+    }
+
+    /// The side that is on top at the end.
+    pub fn top(&self, hop: u32, mirror: bool) -> u8 {
+        side_up(Turn::new(&Lay { mirror, ..Default::default() }).apply(self.frame(hop, usize::MAX)).q)
     }
 
     /// The block's whole path through the throw. It waits at the start and stays at the end.

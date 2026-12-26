@@ -1,4 +1,6 @@
 //! Cubes of side 1: where they are, how far apart they are, and when two moving ones first touch.
+//!
+//! Every cube is painted the same way, one colour per side. The sides are numbered +x -x +y -y +z -z.
 
 /// Position of the centre and rotation (x, y, z, w).
 #[repr(C)]
@@ -19,6 +21,43 @@ fn sub(a: V, b: V) -> V {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
+/// A rotation (x, y, z, w).
+pub type Turn = [f32; 4];
+
+/// First `b`, then `a`.
+pub fn times(a: Turn, b: Turn) -> Turn {
+    let ([ax, ay, az, aw], [bx, by, bz, bw]) = (a, b);
+    [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz]
+}
+pub fn undo([x, y, z, w]: Turn) -> Turn {
+    [-x, -y, -z, w]
+}
+
+fn axes([x, y, z, w]: Turn) -> [V; 3] {
+    [
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * z - y * w)],
+        [2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + x * w)],
+        [2.0 * (x * z + y * w), 2.0 * (y * z - x * w), 1.0 - 2.0 * (x * x + y * y)],
+    ]
+}
+
+/// Where a side of a turned cube points.
+pub fn direction(q: Turn, side: u8) -> V {
+    axes(q)[side as usize / 2].map(|v| if side % 2 == 0 { v } else { -v })
+}
+/// Which side of a turned cube points that way.
+pub fn side_towards(q: Turn, way: V) -> u8 {
+    (0..6).max_by(|a, b| dot(direction(q, *a), way).total_cmp(&dot(direction(q, *b), way))).unwrap()
+}
+pub fn side_up(q: Turn) -> u8 {
+    side_towards(q, [0.0, 1.0, 0.0])
+}
+/// The shortest turn that brings a side to the top.
+pub fn upright(side: u8) -> Turn {
+    const S: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    [[0.0, 0.0, S, S], [0.0, 0.0, -S, S], [0.0, 0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 0.0], [-S, 0.0, 0.0, S], [S, 0.0, 0.0, S]][side as usize]
+}
+
 /// Farthest two touching cubes' centres can be from each other: two half diagonals.
 pub const REACH: f32 = 1.732_051;
 
@@ -29,12 +68,7 @@ impl Pose {
 
     /// The cube's three side directions.
     pub fn axes(&self) -> [V; 3] {
-        let [x, y, z, w] = self.q;
-        [
-            [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * z - y * w)],
-            [2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + x * w)],
-            [2.0 * (x * z + y * w), 2.0 * (y * z - x * w), 1.0 - 2.0 * (x * x + y * y)],
-        ]
+        axes(self.q)
     }
 
     /// Between this pose and the next frame's, `t` from 0 to 1. This is also how the page draws it.
@@ -135,6 +169,18 @@ pub fn first_touch(a: [&Pose; 2], b: [&Pose; 2], margin: f32) -> Option<f32> {
 mod tests {
     use super::*;
     use std::f32::consts::FRAC_PI_4;
+
+    #[test]
+    fn every_side_can_be_brought_to_the_top() {
+        for side in 0..6 {
+            for yaw in [0.0, 0.7, 4.0] {
+                let q = times(Pose::flat(0.0, 0.0, yaw).q, upright(side));
+                assert_eq!(side_up(q), side);
+                assert!(Pose { p: [0.0, 0.5, 0.0], q }.is_flat());
+                assert_eq!(side_up(times(undo(q), q)), 2);
+            }
+        }
+    }
 
     #[test]
     fn gap_of_two_flat_cubes() {

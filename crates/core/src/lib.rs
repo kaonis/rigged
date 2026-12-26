@@ -24,12 +24,25 @@ pub fn ball_y(frame: f32) -> f32 {
     if t < 0.0 { BALL_R - 80.0 * t } else { BALL_R + 58.0 * t + 20.0 * t * t }
 }
 
-/// A block lying flat on the table.
+/// A block lying flat on the table, on any of its sides.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Block {
     pub x: f32,
     pub z: f32,
-    pub yaw: f32,
+    pub q: cube::Turn,
+}
+
+impl Block {
+    pub fn new(x: f32, z: f32, yaw: f32, up: u8) -> Self {
+        Block { x, z, q: cube::times(Pose::flat(x, z, yaw).q, cube::upright(up)) }
+    }
+    pub fn yaw(&self) -> f32 {
+        Pose { p: [self.x, 0.5, self.z], q: self.q }.yaw()
+    }
+    /// The same place and edges, but as if it had never been rolled over. Every recording starts like this.
+    pub fn pose(&self) -> Pose {
+        Pose::flat(self.x, self.z, self.yaw())
+    }
 }
 
 /// Where the ball lands.

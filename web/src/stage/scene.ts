@@ -2,16 +2,16 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { FRAMES, STRIDE, type Point } from '../engine/rust.ts'
+import { FRAMES, STRIDE, times, type Point } from '../engine/rust.ts'
 import type { Size } from '../letters.ts'
+import { SIDES } from '../paint.ts'
 import { BALL_R } from './ball.ts'
 import { ARRIVED, type Picture, type Take } from './game.ts'
 
 const TABLE = '#1a35a0'
-const PAINT = ['#ffb000', '#ffb000', '#ff7a00', '#ff5a14', '#ee2f1b', '#ffe6b0'].map((c) => new THREE.Color(c))
 const MOST = 900
-/** The camera looks down at this angle. */
-const TILT = (66 * Math.PI) / 180
+/** The camera looks down at this angle: steep enough that the top of a block shows far more than its sides. */
+const TILT = (78 * Math.PI) / 180
 /** Pixels kept free above the name. */
 const TOP = 28
 
@@ -22,7 +22,6 @@ export class Scene {
   private blocks: THREE.InstancedMesh
   private ball = new THREE.Group()
   private ring: THREE.Mesh
-  private painted: unknown = null
   /** Full height divided by the height that is free for the name. */
   private squeeze = 1
   private element: HTMLElement
@@ -57,11 +56,10 @@ export class Scene {
     const table = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshPhysicalMaterial({ color: TABLE, roughness: 0.92, specularIntensity: 0.3 }))
     table.rotation.x = -Math.PI / 2
     table.receiveShadow = true
-    this.blocks = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 3, 0.09), new THREE.MeshPhysicalMaterial({ roughness: 0.62, specularIntensity: 0.3 }), MOST)
+    this.blocks = new THREE.InstancedMesh(paintedBlock(), new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, specularIntensity: 0.3 }), MOST)
     this.blocks.castShadow = this.blocks.receiveShadow = true
     this.blocks.frustumCulled = false
     this.blocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    this.blocks.setColorAt(0, PAINT[0])
 
     const iron = new THREE.MeshStandardMaterial({ color: '#23262b', metalness: 0.85, roughness: 0.38 })
     const round = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 64, 40), iron)
@@ -135,12 +133,12 @@ export class Scene {
 
   draw({ blocks, ball, from, to, glide, shake }: Picture, target: Point | null) {
     if (blocks.is === 'lying') {
-      blocks.list.forEach((b, i) => this.put(i, b.x, 0.5, b.z, 0, Math.sin(b.yaw / 2), 0, Math.cos(b.yaw / 2)))
-      this.show(blocks.list.length, blocks.list, blocks.list.map((b) => b.colour))
+      blocks.list.forEach((b, i) => this.put(i, b.x, 0.5, b.z, ...b.q))
+      this.show(blocks.list.length)
     } else {
       const { take, frame } = blocks
       take.result.info.forEach((_, i) => this.pose(take, i, frame))
-      this.show(take.result.info.length, take, take.colours)
+      this.show(take.result.info.length)
     }
     this.ball.visible = !!ball
     if (ball) this.ball.position.set(ball.x, ball.y, ball.z)
@@ -150,13 +148,9 @@ export class Scene {
     this.renderer.render(this.scene, this.camera)
   }
 
-  private show(count: number, painting: unknown, colours: number[]) {
+  private show(count: number) {
     this.blocks.count = Math.min(count, MOST)
     this.blocks.instanceMatrix.needsUpdate = true
-    if (this.painted === painting) return
-    this.painted = painting
-    colours.slice(0, MOST).forEach((c, i) => this.blocks.setColorAt(i, PAINT[c]))
-    this.blocks.instanceColor!.needsUpdate = true
   }
 
   /** Between two recorded frames, a block is drawn on the straight way from one to the other. */
@@ -171,7 +165,7 @@ export class Scene {
     const b = a + STRIDE
     const same = p[a + 3] * p[b + 3] + p[a + 4] * p[b + 4] + p[a + 5] * p[b + 5] + p[a + 6] * p[b + 6] < 0 ? -1 : 1
     const mix = (k: number, sign = 1) => p[a + k] + (sign * p[b + k] - p[a + k]) * t
-    const q = [mix(3, same), mix(4, same), mix(5, same), mix(6, same)]
+    const q = times([mix(3, same), mix(4, same), mix(5, same), mix(6, same)], info[i].turn)
     const l = 1 / Math.hypot(...q)
     this.put(i, mix(0), mix(1), mix(2), q[0] * l, q[1] * l, q[2] * l, q[3] * l)
   }
@@ -199,4 +193,13 @@ export class Scene {
     this.renderer.dispose()
     this.renderer.domElement.remove()
   }
+}
+
+/** One cube, every side in its own colour. three.js builds the sides one after the other, in the order of `SIDES`. */
+function paintedBlock(): THREE.BufferGeometry {
+  const block = new RoundedBoxGeometry(1, 1, 1, 3, 0.09)
+  const count = block.getAttribute('position').count
+  const paint = SIDES.map((s) => new THREE.Color(s.colour).toArray())
+  const colours = Float32Array.from({ length: count * 3 }, (_, i) => paint[Math.floor((Math.floor(i / 3) / count) * 6)][i % 3])
+  return block.setAttribute('color', new THREE.BufferAttribute(colours, 3))
 }

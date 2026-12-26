@@ -1,6 +1,7 @@
 //! Throws many names in a row, each from where the last one landed, and checks every one.
 use rigged_core::planner::{Kind, Plan, Planner, Request};
 use rigged_core::rng::Rng;
+use rigged_core::cube::times;
 use rigged_core::{Block, F, Hit, View};
 
 pub struct Layout {
@@ -23,10 +24,10 @@ pub fn layouts() -> Vec<Layout> {
     all.as_object().unwrap().iter().map(one).collect()
 }
 
-/// The page's camera (web/src/stage/scene.ts): 66 degrees up, far enough away for the name to fit above the controls,
+/// The page's camera (web/src/stage/scene.ts): 78 degrees up, far enough away for the name to fit above the controls,
 /// which take about a fifth of the height.
 pub fn view(size: [f32; 2], aspect: f32) -> View {
-    let (tilt, half) = (66f32.to_radians(), 13f32.to_radians().tan());
+    let (tilt, half) = (78f32.to_radians(), 13f32.to_radians().tan());
     let (squeeze, shift) = (1.34, 0.185);
     let away = ((size[0] + 4.0) / 2.0 / (half * aspect) + 11.0 * tilt.cos()).max((size[1] * tilt.sin() + 7.0) / 2.0 / half * squeeze);
     let (s, c) = tilt.sin_cos();
@@ -55,13 +56,20 @@ pub fn aim(rng: &mut Rng, blocks: &[Block], size: [f32; 2], aimed: bool) -> Hit 
 }
 
 pub fn tidy(layout: &Layout, rng: &mut Rng) -> Vec<Block> {
-    layout.spots.iter().map(|s| Block { x: s[0], z: s[1], yaw: rng.range(0.0, 1.57) }).collect()
+    layout.spots.iter().map(|s| Block::new(s[0], s[1], rng.range(0.0, 1.57), rng.below(6) as u8)).collect()
+}
+
+/// Which side should be on top in each spot: the same one everywhere, or all six in bands from left to right.
+pub fn paint(rng: &mut Rng, layout: &Layout) -> Vec<u8> {
+    let one = rng.below(12) as u8;
+    let (left, right) = layout.spots.iter().fold((f32::MAX, f32::MIN), |(l, r), s| (l.min(s[0]), r.max(s[0])));
+    layout.spots.iter().map(|s| if one < 6 { one } else { ((s[0] - left) / (right - left) * 5.99) as u8 }).collect()
 }
 
 /// The blocks left in the picture afterwards.
 pub fn landed(plan: &Plan, view: &View) -> Vec<Block> {
-    let ends = (0..plan.info.len()).map(|i| plan.path(i)[F - 1]);
-    ends.filter(|p| view.sees(p.p[0], p.p[2])).map(|p| Block { x: p.p[0], z: p.p[2], yaw: p.yaw() }).collect()
+    let ends = plan.info.iter().enumerate().map(|(i, info)| (plan.path(i)[F - 1], info.turn));
+    ends.filter(|(p, _)| view.sees(p.p[0], p.p[2])).map(|(p, turn)| Block { x: p.p[0], z: p.p[2], q: times(p.q, turn) }).collect()
 }
 
 #[derive(Default, Clone, Debug)]
@@ -76,6 +84,8 @@ pub struct Tally {
     pub deepest: f32,
     pub in_ball: usize,
     pub popped_in: usize,
+    pub repainted: usize,
+    pub wrong_side: usize,
     pub ms: Vec<f64>,
     /// Name and number of empty places, for throws that miss any.
     pub short: Vec<(String, usize)>,
@@ -100,7 +110,8 @@ pub fn chain(planner: &Planner, all: &[Layout], seed: u64, budget: f64, crashes:
         };
         let view = view(layout.size, layout.aspect);
         let hit = aim(&mut rng, &blocks, layout.size, throw % 2 == 1);
-        let req = Request { blocks: &blocks, spots: &layout.spots, hit, view, seed: rng.next() };
+        let sides = paint(&mut rng, layout);
+        let req = Request { blocks: &blocks, spots: &layout.spots, sides: &sides, hit, view, seed: rng.next() };
         let t = now();
         let (plan, tries) = planner.plan(&req, budget, crashes, now);
         tally.ms.push(now() - t);
@@ -121,6 +132,8 @@ pub fn chain(planner: &Planner, all: &[Layout], seed: u64, budget: f64, crashes:
         tally.deepest = tally.deepest.max(r.deepest);
         tally.in_ball += r.in_ball;
         tally.popped_in += r.popped_in;
+        tally.repainted += r.repainted;
+        tally.wrong_side += r.wrong_side;
         blocks = landed(&plan, &view);
     }
 }
@@ -137,12 +150,13 @@ mod tests {
         let find = |n: &str| all.iter().find(|l| l.name == n).unwrap();
         let (blocks, maria) = (tidy(find("HELLO"), &mut rng), find("MARIA"));
         let hit = aim(&mut rng, &blocks, maria.size, false);
-        let req = Request { blocks: &blocks, spots: &maria.spots, hit, view: view(maria.size, 1.13), seed: 9 };
+        let sides = vec![4; maria.spots.len()];
+        let req = Request { blocks: &blocks, spots: &maria.spots, sides: &sides, hit, view: view(maria.size, 1.13), seed: 9 };
         let mut plan = planner.attempt(&req, 9);
         assert!(plan.frames == planner.attempt(&req, 9).frames);
         assert!(plan.count(Kind::Crash) > 0 && plan.filled > 80);
         let fair = audit::check(&planner.lib, &req, &plan);
-        assert_eq!((fair.off_recording, fair.in_ball, fair.too_deep, fair.popped_in), (0, 0, 0, 0), "{fair:?}");
+        assert_eq!((fair.off_recording, fair.in_ball, fair.too_deep, fair.popped_in, fair.repainted, fair.wrong_side), (0, 0, 0, 0, 0, 0), "{fair:?}");
         // every block on the table is accounted for exactly once
         let mut used: Vec<_> = plan.info.iter().filter_map(|i| i.block).collect();
         used.sort();
@@ -150,6 +164,11 @@ mod tests {
 
         plan.frames[120].p[0] += 0.05;
         assert_eq!(audit::check(&planner.lib, &req, &plan).off_recording, 1);
+        // painting a block over during the throw is noticed too
+        let i = plan.info.iter().position(|i| i.kind == Kind::Hop).unwrap();
+        plan.info[i].turn = times(plan.info[i].turn, rigged_core::cube::upright(4));
+        let caught = audit::check(&planner.lib, &req, &plan);
+        assert_eq!((caught.repainted, caught.wrong_side), (1, 1));
         assert_eq!(physics::honest(&blocks, hit, 1).len(), blocks.len() * F);
     }
 }

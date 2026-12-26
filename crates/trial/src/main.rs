@@ -32,7 +32,7 @@ fn main() {
     println!("{n} throws, {:.1} plans each, {:.0} ms in the middle, {:.0} ms at worst", each(|t| t.tries), ms[n / 2], ms[n - 1]);
     println!("filled {:.3}%, strays {:.3} a throw", 100.0 * sum(|t| t.filled) as f64 / sum(|t| t.spots) as f64, each(|t| t.stray));
     println!("a throw: {:.0} hop, {:.1} crash, {:.1} come in alone, {:.0} leave, {:.2} stay", each(|t| t.kinds[0]), each(|t| t.kinds[2]), each(|t| t.kinds[1]), each(|t| t.kinds[3]), each(|t| t.kinds[4]));
-    println!("off recording {}, more than 5% inside another {}, in the ball {}, appeared in view {}, deepest {:.3}", sum(|t| t.off_recording), sum(|t| t.too_deep), sum(|t| t.in_ball), sum(|t| t.popped_in), r.iter().map(|t| t.deepest).fold(0.0, f32::max));
+    println!("off recording {}, more than 5% inside another {}, in the ball {}, appeared in view {}, repainted {}, wrong side up {}, deepest {:.3}", sum(|t| t.off_recording), sum(|t| t.too_deep), sum(|t| t.in_ball), sum(|t| t.popped_in), sum(|t| t.repainted), sum(|t| t.wrong_side), r.iter().map(|t| t.deepest).fold(0.0, f32::max));
     let mut missing = std::collections::BTreeMap::<&str, (usize, usize)>::new();
     for (name, n) in r.iter().flat_map(|t| &t.short) {
         let m = missing.entry(name).or_default();

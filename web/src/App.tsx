@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { How } from './How.tsx'
 import { loadFont } from './letters.ts'
 import { hashFor, LONGEST, readName, textFromHash } from './name.ts'
+import { SIDES, type Paint } from './paint.ts'
 import { Stage, START, type Status } from './stage/stage.ts'
 
 const touch = () => matchMedia('(pointer: coarse)').matches
@@ -20,6 +21,7 @@ export function App() {
   /** The browser would not give the page anything to draw 3D with. */
   const [blind, setBlind] = useState(false)
   const [sound, setSound] = useState(true)
+  const [paint, setPaint] = useState<Paint>('rainbow')
   const [explaining, setExplaining] = useState(false)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
 
@@ -85,6 +87,15 @@ export function App() {
     }, 120)
   }
 
+  /** Picking a colour throws the name again, so you see at once that it lands as asked. */
+  function pick(next: Paint) {
+    setPaint(next)
+    stage.current!.game.paint = next
+    stage.current!.sound.wake()
+    const name = input.current!.value.trim() || status.landed
+    if (name) void smash(name)
+  }
+
   function again() {
     stage.current!.sound.wake()
     setCopied(null)
@@ -126,6 +137,20 @@ export function App() {
       </button>
       <div className="desk" ref={desk}>
         <p role="status">{note}</p>
+        <div className="paints" role="group" aria-label="Colour the name lands in">
+          {(['rainbow', ...SIDES.keys()] as Paint[]).map((p) => (
+            <button
+              key={p}
+              type="button"
+              className={p === 'rainbow' ? 'rainbow' : undefined}
+              style={p === 'rainbow' ? undefined : { background: SIDES[p].colour }}
+              aria-label={p === 'rainbow' ? 'Rainbow' : SIDES[p].name}
+              aria-pressed={p === paint}
+              disabled={status.broken || blind}
+              onClick={() => pick(p)}
+            />
+          ))}
+        </div>
         <form onSubmit={submit}>
           <input ref={input} onChange={(e) => prepare(e.target.value)} aria-label="Name" placeholder="Type a name" maxLength={LONGEST} autoComplete="off" autoCapitalize="characters" enterKeyHint="go" spellCheck={false} />
           <button className="smash" disabled={status.broken || blind}>

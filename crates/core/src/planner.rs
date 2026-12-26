@@ -2,7 +2,9 @@
 //!
 //! It only ever picks recordings and decides how to lay them down (see [`Lay`]). Blocks may touch only
 //! if they were recorded touching: everything else has to miss each other, checked between frames too.
-use crate::cube::{Pose, first_touch};
+//! Every spot also asks for one side of the block on top. A block on the table keeps its paint, so only recordings
+//! that roll it onto the right side will do. A block from outside can be turned before anyone sees it.
+use crate::cube::{Pose, Turn, direction, first_touch, side_towards, times, undo, upright};
 use crate::hops::{Lay, Library, turned};
 use crate::lookup::{Lookup, Use};
 use crate::rng::Rng;
@@ -22,6 +24,8 @@ const OVER: usize = F - 6;
 pub struct Request<'a> {
     pub blocks: &'a [Block],
     pub spots: &'a [[f32; 2]],
+    /// The side that should be on top in each spot.
+    pub sides: &'a [u8],
     pub hit: Hit,
     pub view: View,
     pub seed: u64,
@@ -48,6 +52,8 @@ pub struct Info {
     pub block: Option<usize>,
     /// What was done to the recording. `None` for a block that stays.
     pub lay: Option<Lay>,
+    /// How the painted cube sits in the recorded one. Always whole quarter turns, and the same for the whole throw.
+    pub turn: Turn,
 }
 
 #[derive(Default)]
@@ -216,7 +222,7 @@ impl<'a> Attempt<'a> {
     fn new(on: &'a Planner, req: &'a Request<'a>, seed: u64) -> Self {
         let lying = req.blocks.iter().map(|b| {
             let mut p = Path::new();
-            p.poses.fill(Pose::flat(b.x, b.z, b.yaw));
+            p.poses.fill(b.pose());
             p.measure();
             p.still = req.hit.reaches(b.x, b.z) + 6;
             p
@@ -343,8 +349,16 @@ impl<'a> Attempt<'a> {
     }
 
     fn keep(&mut self, lay: Lay, kind: Kind, block: Option<usize>, goal: Option<usize>) {
+        let turn = match block {
+            Some(b) => times(undo(self.trial.poses[0].q), self.req.blocks[b].q),
+            None => {
+                let end = self.trial.poses[F - 1];
+                let yaw = end.yaw() + self.rng.below(4) as f32 * FRAC_PI_2;
+                times(undo(end.q), times(Pose::flat(0.0, 0.0, yaw).q, upright(self.req.sides[goal.unwrap()])))
+            }
+        };
         self.paths.push(self.trial.clone());
-        self.info.push(Info { kind, block, lay: Some(lay) });
+        self.info.push(Info { kind, block, lay: Some(lay), turn });
         self.goal.push(goal);
         if let Some(b) = block {
             self.waiting[b] = false;
@@ -358,14 +372,19 @@ impl<'a> Attempt<'a> {
 
     fn hop_to(&mut self, b: usize, spot: usize, tries: usize) -> bool {
         let (block, [x, z]) = (self.req.blocks[b], self.req.spots[spot]);
+        let yaw = block.yaw();
         // the spot as the block sees it, looking the way it faces
-        let [dx, dz] = turned(&Lay { angle: -block.yaw, ..Default::default() }, [x - block.x, z - block.z]);
+        let [dx, dz] = turned(&Lay { angle: -yaw, ..Default::default() }, [x - block.x, z - block.z]);
         let mut found = std::mem::take(&mut self.found);
         self.on.lookup.near(dx, dz, AIM, &mut found);
+        // where the wanted side is now, as the recorded block sees it for each quarter turn
+        let wanted = direction(block.q, self.req.sides[spot]);
+        let side: [u8; 4] = std::array::from_fn(|k| side_towards(Pose::flat(0.0, 0.0, yaw + k as f32 * FRAC_PI_2).q, wanted));
+        found.retain(|u| self.on.lib.top(u.hop, u.mirror) == side[u.quarters as usize]);
         self.rng.shuffle(&mut found);
         let done = found.iter().take(tries).any(|u| {
             let at = self.jump_time(b);
-            let lay = Lay { hop: u.hop, mirror: u.mirror, angle: block.yaw + u.angle(), x: block.x, z: block.z, at };
+            let lay = Lay { hop: u.hop, mirror: u.mirror, angle: yaw + u.angle(), x: block.x, z: block.z, at };
             self.try_out(lay, Kind::Hop, Some(b), Some(spot))
         });
         self.found = found;
@@ -375,7 +394,7 @@ impl<'a> Attempt<'a> {
     /// A long hop that takes this block out of the picture, if the first pick does.
     fn way_out(&mut self, b: usize) -> Option<Lay> {
         let block = self.req.blocks[b];
-        let angle = block.yaw + self.rng.below(4) as f32 * FRAC_PI_2;
+        let angle = block.yaw() + self.rng.below(4) as f32 * FRAC_PI_2;
         let lay = Lay { hop: self.on.lib.long_hop(&mut self.rng), mirror: self.rng.below(2) == 1, angle, x: block.x, z: block.z, at: self.jump_time(b) };
         let [x, z] = turned(&lay, self.on.lib.end(lay.hop));
         (!self.req.view.sees(x, z)).then_some(lay)
@@ -520,8 +539,9 @@ impl<'a> Attempt<'a> {
     fn finish(mut self) -> Plan {
         for b in 0..self.waiting.len() {
             if self.waiting[b] {
+                let turn = times(undo(self.lying[b].poses[0].q), self.req.blocks[b].q);
                 self.paths.push(self.lying[b].clone());
-                self.info.push(Info { kind: Kind::Stay, block: Some(b), lay: None });
+                self.info.push(Info { kind: Kind::Stay, block: Some(b), lay: None, turn });
             }
         }
         let near = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) < 0.5;
