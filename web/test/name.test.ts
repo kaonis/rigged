@@ -15,6 +15,12 @@ test('names become capitals, by the rules of their language', () => {
   expect(name('nikos_gr.99-x')).toBe('NIKOS_GR.99-X')
 })
 
+test('Greek capitals are the same in every browser', () => {
+  // Node follows the Greek rules in toLocaleUpperCase, Firefox doesn't.
+  for (const n of ['Μαρία', 'Μάιος', 'Καΐρης', 'Νεράιδα', 'Χαΐνης', 'Εύη', 'Ταΰγετος', 'Ωραιοζήλη', 'Άννα', 'Ίρις', 'Αϊσέ', 'Γιώργος', 'Zoé', 'ΜΑΡΊΑ'])
+    expect(name(n)).toBe(n.toLocaleUpperCase('el').normalize('NFC'))
+})
+
 test('what cannot be spelled gets a reason that names it', () => {
   for (const odd of ['李', '👩‍👩‍👧', 'Ж', '<']) {
     const r = readName('ab' + odd)

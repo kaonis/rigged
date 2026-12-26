@@ -3,6 +3,19 @@
 export const LONGEST = 18
 const FINE = /^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF\u0386\u0388-\u03CE0-9 _.\-']$/u
 
+/**
+ * Greek capitals lose their accents (Δημήτρης is ΔΗΜΗΤΡΗΣ), Latin ones keep them (José is JOSÉ). Firefox doesn't
+ * do this in toLocaleUpperCase('el'), so it's done here. An accent that kept two vowels apart becomes two dots:
+ * Μάιος is ΜΑΪΟΣ.
+ */
+const capitalsOf = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/([αεηιουω])\u0301([ιυ])(?![\u0301\u0308])/giu, '$1$2\u0308')
+    .replace(/([αεηιουω]\u0308?)\u0301/giu, '$1')
+    .normalize('NFC')
+    .toUpperCase()
+
 export type Name = { ok: true; name: string } | { ok: false; why: string }
 
 export function readName(text: string): Name {
@@ -11,8 +24,7 @@ export function readName(text: string): Name {
   const letters = [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(tidy)].map((s) => s.segment)
   const odd = letters.find((l) => !FINE.test(l))
   if (odd) return { ok: false, why: `The blocks can't spell “${odd}” yet. Latin and Greek letters, numbers and _ . - ' work.` }
-  // Greek rules: capitals lose their accents (Δημήτρης is ΔΗΜΗΤΡΗΣ), Latin ones keep them (José is JOSÉ).
-  const capitals = letters.join('').toLocaleUpperCase('el').normalize('NFC')
+  const capitals = capitalsOf(letters.join(''))
   return { ok: true, name: [...capitals].slice(0, LONGEST).join('').trim() }
 }
 
