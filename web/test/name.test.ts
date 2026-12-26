@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { hashFor, readName, textFromHash } from '../src/name.ts'
+import { readName, textFromHash } from '../src/name.ts'
 import { rowsOf } from '../src/letters.ts'
 
 const name = (t: string) => {
@@ -29,8 +29,7 @@ test('long names are cut to 18, also when capitals make them longer', () => {
   expect(name('ß'.repeat(18))).toBe('S'.repeat(18))
 })
 
-test('a name survives the link, and a broken link does not crash', () => {
-  for (const n of ['ΔΗΜΗΤΡΗΣ', "O'BRIEN", 'A B', 'JOSÉ']) expect(textFromHash(hashFor(n))).toBe(n)
+test('a broken link does not crash', () => {
   expect(textFromHash('')).toBeNull()
   expect(readName(textFromHash('#%E0%A4%A')!).ok).toBe(false)
 })

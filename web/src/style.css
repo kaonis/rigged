@@ -82,6 +82,10 @@ button {
   margin-bottom: 0.25rem;
   pointer-events: auto;
 }
+.paints[hidden] {
+  display: flex;
+  visibility: hidden; /* keeps its space, so nothing jumps */
+}
 .paints button {
   width: 2.75rem;
   height: 2.75rem;
@@ -144,6 +148,10 @@ input::placeholder {
   transform: translateY(4px);
   box-shadow: 0 1px 0 var(--red-side);
 }
+form > .smash:only-child {
+  flex: 1;
+}
+.smash[aria-disabled='true'],
 .smash:disabled {
   opacity: 0.5;
   cursor: default;
@@ -263,6 +271,13 @@ input::placeholder {
 }
 .how :focus-visible {
   outline-color: var(--red);
+}
+/* On a phone the buttons for a landed throw need two rows. */
+@media (max-width: 34rem) {
+  .after {
+    align-content: start;
+    min-height: 6rem;
+  }
 }
 @media (max-width: 26rem) {
   .smash {

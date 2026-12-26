@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { How } from './How.tsx'
 import { loadFont } from './letters.ts'
-import { hashFor, LONGEST, readName, textFromHash } from './name.ts'
+import { lineOf, linkFor, MOST, wordsFrom, type Word } from './message.ts'
+import { LONGEST, readName } from './name.ts'
 import { SIDES, type Paint } from './paint.ts'
 import { Stage, START, type Status } from './stage/stage.ts'
 
@@ -9,12 +10,21 @@ const touch = () => matchMedia('(pointer: coarse)').matches
 /** Some phones don't say they are touch devices, but an open keyboard takes a large part of the picture. */
 const keyboardOpen = () => !!window.visualViewport && window.visualViewport.height * window.visualViewport.scale < innerHeight * 0.8
 
+type Message = {
+  words: Word[]
+  /** The next name is added to the message instead of starting a new one. */
+  writing: boolean
+  /** How many words of a received message have been thrown. `null` if there is none to open. */
+  shown: number | null
+}
+
 export function App() {
   const table = useRef<HTMLDivElement>(null)
   const desk = useRef<HTMLDivElement>(null)
   const stage = useRef<Stage | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const latest = useRef(0)
+  const opening = useRef(false)
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [status, setStatus] = useState<Status>(START)
   const [problem, setProblem] = useState('')
@@ -22,20 +32,66 @@ export function App() {
   const [blind, setBlind] = useState(false)
   const [sound, setSound] = useState(true)
   const [paint, setPaint] = useState<Paint>('rainbow')
+  const [message, setMessage] = useState<Message>({ words: [], writing: false, shown: null })
+  const now = useRef(message)
   const [explaining, setExplaining] = useState(false)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
 
-  async function smash(text: string) {
-    const read = readName(text)
-    setProblem(read.ok ? '' : read.why)
+  function change(next: Message) {
+    now.current = next
+    setMessage(next)
+    setProblem('')
     setCopied(null)
-    if (!read.ok) return
+  }
+
+  /** Throws a word as soon as its letters are ready. Returns false if something else came first. */
+  async function toss({ name, paint }: Word): Promise<boolean> {
     const mine = ++latest.current
-    await loadFont(read.name).catch(() => {})
-    await stage.current?.prepare(read.name)
-    if (mine !== latest.current) return
-    if (location.hash !== hashFor(read.name)) history.replaceState(null, '', hashFor(read.name))
-    stage.current?.throwName(read.name)
+    await loadFont(name).catch(() => {})
+    await stage.current?.prepare(name)
+    if (mine !== latest.current || !stage.current) return false
+    setPaint(paint)
+    stage.current.game.paint = paint
+    stage.current.throwName(name)
+    return true
+  }
+
+  function write(words: Word[], writing: boolean) {
+    change({ words, writing, shown: null })
+    history.replaceState(null, '', linkFor(words))
+    void toss(words.at(-1)!)
+  }
+
+  function smash(text: string, colour = paint) {
+    const { words, writing } = now.current
+    const read = readName(text)
+    const why = !read.ok ? read.why : writing && words.length >= MOST ? `That’s the most a message can hold: ${MOST} words. Copy the link to send it.` : ''
+    setProblem(why)
+    if (!read.ok || why) return
+    const word = { name: read.name, paint: colour }
+    if (writing) input.current!.value = ''
+    write(writing ? [...words, word] : [word], writing)
+  }
+
+  /** Someone opened a link with several words. They smash them one by one. */
+  function receive(words: Word[]) {
+    latest.current++
+    change({ words, writing: false, shown: 0 })
+    warm(words[0])
+  }
+
+  const warm = (word?: Word) => word && void loadFont(word.name).then(() => stage.current?.typed(word.name), () => {})
+
+  async function smashNext() {
+    const { words, shown } = now.current
+    if (shown === null || shown >= words.length || opening.current || stage.current?.occupied) return
+    stage.current?.sound.wake()
+    opening.current = true
+    if (await toss(words[shown])) {
+      change({ words, writing: false, shown: shown + 1 })
+      warm(words[shown + 1])
+    }
+    opening.current = false
   }
 
   useEffect(() => {
@@ -49,8 +105,11 @@ export function App() {
     }
     s.onstatus = setStatus
     const open = () => {
-      const text = textFromHash(location.hash)
-      if (text !== null) void smash(text)
+      const read = wordsFrom(location.hash)
+      if (!read) return
+      if (!read.ok) setProblem(read.why)
+      else if (read.words.length > 1) receive(read.words)
+      else write(read.words, false)
     }
     open()
     addEventListener('hashchange', open)
@@ -73,7 +132,7 @@ export function App() {
     // On a phone, put the keyboard away so the table can be seen.
     if (touch() || keyboardOpen()) input.current?.blur()
     else input.current?.select()
-    void smash(input.current!.value)
+    smash(input.current!.value)
   }
 
   /** Work out the letters while the visitor is still typing. */
@@ -92,9 +151,43 @@ export function App() {
     setPaint(next)
     stage.current!.game.paint = next
     stage.current!.sound.wake()
-    const name = input.current!.value.trim() || status.landed
-    if (name) void smash(name)
+    const text = input.current!.value.trim()
+    const { words, writing } = now.current
+    const last = words.at(-1)
+    if (text) smash(text, next)
+    else if (last) write([...words.slice(0, -1), { ...last, paint: next }], writing)
   }
+
+  function addWord() {
+    change({ ...now.current, writing: true })
+    input.current!.value = ''
+    input.current!.focus({ preventScroll: true })
+  }
+
+  function undo() {
+    const { words } = now.current
+    if (words.length > 1) write(words.slice(0, -1), true)
+    else change({ words, writing: false, shown: null })
+  }
+
+  /** Leaves a message that somebody sent. The word on the table stays. */
+  function leave() {
+    latest.current++
+    const words = now.current.words.slice(0, now.current.shown!).slice(-1)
+    change({ words, writing: false, shown: null })
+    history.replaceState(null, '', words.length ? linkFor(words) : location.pathname)
+  }
+
+  // The last word of a received message has landed: from here on it's an ordinary table again.
+  const { words, writing, shown } = message
+  const done = shown === words.length && !!status.landed
+  useEffect(() => {
+    if (done) change({ ...now.current, shown: null })
+  }, [done])
+  const receiving = shown !== null
+  useEffect(() => {
+    if (!receiving && !touch()) input.current?.focus({ preventScroll: true })
+  }, [receiving])
 
   function again() {
     stage.current!.sound.wake()
@@ -108,22 +201,19 @@ export function App() {
     setCopied(done ? 'yes' : 'no')
   }
 
-  const note = blind
-    ? 'This browser couldn’t start 3D graphics. Close and reopen it, or try another browser.'
-    : status.broken
-      ? 'The physics didn’t load. Check your connection, then reload the page.'
-      : problem ||
-        (status.loading && status.next
-          ? 'Getting the blocks ready…'
-          : status.next
-            ? `${status.next} is next.`
-            : status.aimed
-              ? 'The next ball lands on the ring.'
-              : status.other === 'rigged'
-                ? 'Same ball, but every block got a random kick.'
-                : copied === 'no'
-                  ? 'Copying isn’t allowed here. The link is in the address bar.'
-                  : '')
+  function note(): string {
+    if (blind) return 'This browser couldn’t start 3D graphics. Close and reopen it, or try another browser.'
+    if (status.broken) return 'The physics didn’t load. Check your connection, then reload the page.'
+    if (problem) return problem
+    if (status.next) return status.loading ? 'Getting the blocks ready…' : `${status.next} is next.`
+    if (status.aimed) return 'The next ball lands on the ring.'
+    if (status.other === 'rigged') return 'Same ball, but every block got a random kick.'
+    if (copied === 'no') return 'Copying isn’t allowed here. The link is in the address bar.'
+    if (shown === 0) return `This message has ${words.length} words. Smash to see the first.`
+    if (shown !== null) return shown < words.length && status.landed ? `${words.length - shown} more to go.` : ''
+    if (writing) return `${lineOf(words)} / …`
+    return words.length > 1 ? lineOf(words) : ''
+  }
 
   return (
     <main>
@@ -136,8 +226,8 @@ export function App() {
         {sound ? 'Sound on' : 'Sound off'}
       </button>
       <div className="desk" ref={desk}>
-        <p role="status">{note}</p>
-        <div className="paints" role="group" aria-label="Colour the name lands in">
+        <p role="status">{note()}</p>
+        <div className="paints" role="group" aria-label="Colour the name lands in" hidden={receiving}>
           {(['rainbow', ...SIDES.keys()] as Paint[]).map((p) => (
             <button
               key={p}
@@ -151,21 +241,49 @@ export function App() {
             />
           ))}
         </div>
-        <form onSubmit={submit}>
-          <input ref={input} onChange={(e) => prepare(e.target.value)} aria-label="Name" placeholder="Type a name" maxLength={LONGEST} autoComplete="off" autoCapitalize="characters" enterKeyHint="go" spellCheck={false} />
-          <button className="smash" disabled={status.broken || blind}>
-            Smash
-          </button>
-        </form>
+        {receiving ? (
+          <form onSubmit={(e) => (e.preventDefault(), void smashNext())}>
+            <button className="smash" autoFocus aria-disabled={status.busy} disabled={status.broken || blind}>
+              Smash
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={submit}>
+            <input ref={input} onChange={(e) => prepare(e.target.value)} aria-label={writing ? 'Next word' : 'Name'} placeholder={writing ? 'Next word' : 'Type a name'} maxLength={LONGEST} autoComplete="off" autoCapitalize="characters" enterKeyHint="go" spellCheck={false} />
+            <button className="smash" disabled={status.broken || blind}>
+              Smash
+            </button>
+          </form>
+        )}
         <div className="after">
-          {status.other && !status.broken && (
+          {receiving && (
+            <button type="button" onClick={leave}>
+              Type my own
+            </button>
+          )}
+          {!receiving && status.other && !status.broken && (
             <button type="button" onClick={again}>
               {status.other === 'honest' ? 'Same throw, no cheating' : 'Same throw, rigged'}
             </button>
           )}
-          {status.landed && (
+          {!receiving && status.landed && (
             <button type="button" onClick={copy}>
               {copied === 'yes' ? 'Link copied' : 'Copy link'}
+            </button>
+          )}
+          {!receiving && status.landed && !writing && words.length === 1 && (
+            <button type="button" onClick={addWord}>
+              Add a word
+            </button>
+          )}
+          {!receiving && status.landed && !writing && words.length > 1 && (
+            <button type="button" onClick={() => receive(words)}>
+              Play again
+            </button>
+          )}
+          {writing && (
+            <button type="button" onClick={undo}>
+              {words.length > 1 ? 'Undo last word' : 'Cancel'}
             </button>
           )}
         </div>

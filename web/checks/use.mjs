@@ -15,7 +15,7 @@ await p.fill('input', 'Eleni'); await p.press('input', 'Enter'); await p.waitFor
 for (const n of ['Tom', 'Zoe']) { await p.fill('input', n); await p.press('input', 'Enter') }
 await p.waitForTimeout(100); say('typing during a throw', (await note(p)) === 'ZOE is next.', await note(p))
 await p.setViewportSize({ width: 800, height: 900 }); await p.waitForTimeout(6000); await landed(p); await p.waitForTimeout(2500)
-await p.waitForFunction(() => document.querySelectorAll('.after button').length === 2); say('the last name typed is on the table', p.url().endsWith('#ZOE')); await p.screenshot({ path: '../target/shots/use-zoe.png' })
+await p.waitForFunction(() => document.querySelectorAll('.after button').length === 3); say('the last name typed is on the table', p.url().endsWith('#ZOE')); await p.screenshot({ path: '../target/shots/use-zoe.png' })
 await p.fill('input', '李'); await p.press('input', 'Enter'); await p.waitForTimeout(100); say('letters it does not know', (await note(p)).includes('李'), await note(p))
 await p.click('text=no cheating'); await p.waitForTimeout(1500); await p.setViewportSize({ width: 1280, height: 700 }); await p.waitForSelector('text=Same throw, rigged'); await p.fill('input', 'Anna'); await p.press('input', 'Enter'); await p.waitForTimeout(3000); await landed(p); await p.waitForTimeout(100); await p.screenshot({ path: '../target/shots/use-anna.png' }); say('a new name after the honest mess', p.url().endsWith('#ANNA'))
 await browser.close()

@@ -1,4 +1,4 @@
-/** What can be spelled with blocks, and how a name travels in a link. */
+/** What can be spelled with blocks. */
 
 export const LONGEST = 18
 const FINE = /^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF\u0386\u0388-\u03CE0-9 _.\-']$/u
@@ -15,9 +15,6 @@ export function readName(text: string): Name {
   const capitals = letters.join('').toLocaleUpperCase('el').normalize('NFC')
   return { ok: true, name: [...capitals].slice(0, LONGEST).join('').trim() }
 }
-
-/** The part after # is never sent to a server. */
-export const hashFor = (name: string) => '#' + encodeURIComponent(name)
 
 export function textFromHash(hash: string): string | null {
   const raw = hash.replace(/^#/, '')

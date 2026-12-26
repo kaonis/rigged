@@ -91,6 +91,11 @@ export class Stage {
     return this.scribe.prepare(name, this.scene.aspect)
   }
 
+  /** A throw is running, or will start as soon as the physics is here. */
+  get occupied() {
+    return this.game.busy || !!this.wanted
+  }
+
   throwName(name: string) {
     performance.mark('smash')
     if (this.crew) this.game.throwName(name)

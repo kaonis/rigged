@@ -81,7 +81,8 @@ export function How({ open, onclose, counts, onhonest }: Props) {
           engine. One plan takes 74{'\u00a0'}ms on my Mac, so the page makes several and keeps the best. My first version, in JavaScript, took 118{'\u00a0'}ms and checked less.
         </p>
         <p>
-          The name you type isn’t sent anywhere. It’s only in the link, after the #.
+          The name you type isn’t sent anywhere. It’s only in the link, after the #. A message of several words is written in code there, so the link doesn’t spoil it. Anyone with the link can still
+          open it.
         </p>
         <p>
           Made by <a href="https://harry.kaonis.com">Harry Kaonis</a>. <a href="https://github.com/kaonis/rigged">Read the code</a> or the <a href="licences.txt">licences</a>.

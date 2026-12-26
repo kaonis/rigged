@@ -21,6 +21,8 @@ Automatic tests hold the code to these.
 3. A plan sends spare blocks away, lets the others hop to a letter, and fills what is left from outside the picture, by pairs that crash in mid-air where it can.
 4. `web/src/stage` plays the chosen recordings with three.js.
 
+Several words can be sent in one link, and whoever opens it smashes them one by one. The link holds the words and colours after the `#` (`web/src/message.ts`), so they never reach a server.
+
 ## Folders
 
 | Folder | What it is |
@@ -42,6 +44,7 @@ Automatic tests hold the code to these.
 cd web && npm install && npm test && npm run build
 npm run preview -- --port 8794               # then, in another window:
 node checks/use.mjs                          # RIGGED=<address> tests another address
+node checks/message.mjs webkit 390 760       # writes a message and opens its link
 node checks/throw.mjs webkit 390 844 Maria
 node licences.mjs                            # after changing a dependency
 npx wrangler@4 deploy                        # publish
