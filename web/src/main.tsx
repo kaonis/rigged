@@ -1,0 +1,15 @@
+import '@fontsource-variable/commissioner/wght.css'
+import './style.css'
+import { createRoot } from 'react-dom/client'
+import { App } from './App.tsx'
+import { loadFont } from './letters.ts'
+
+// Safari runs plain http pages without fast machine code since iOS 27, and a throw then takes seconds to plan.
+if (location.protocol === 'http:' && location.hostname.endsWith('kaonis.com')) {
+  location.protocol = 'https:'
+  await new Promise(() => {}) // this page is on its way out, so it shouldn't start
+}
+
+// The letters on the table are drawn with this font, so it has to be here first.
+await Promise.allSettled([loadFont('A'), loadFont('Ω')])
+createRoot(document.getElementById('root')!).render(<App />)

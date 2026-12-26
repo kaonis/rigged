@@ -1,0 +1,9 @@
+[package]
+name = "recorder"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+rigged-core.workspace = true
+rapier3d.workspace = true
+flate2 = "1"

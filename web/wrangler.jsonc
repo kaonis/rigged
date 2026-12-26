@@ -1,0 +1,10 @@
+// https://rigged.kaonis.com: a Cloudflare Worker without a script that serves ./dist.
+//   npm run build && npx wrangler@4 deploy
+{
+  "name": "rigged",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "not_found_handling": "none" },
+  "routes": [{ "pattern": "rigged.kaonis.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

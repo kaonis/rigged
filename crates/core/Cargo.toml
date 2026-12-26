@@ -1,0 +1,8 @@
+[package]
+name = "rigged-core"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+rapier3d.workspace = true
+

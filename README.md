@@ -1,0 +1,47 @@
+# Rigged
+
+Type a name. A ball smashes the blocks, and they land as that name: [rigged.kaonis.com](https://rigged.kaonis.com)
+
+**The ending is rigged. The physics isn't.** Every hop is a recording of a real throw, made on an empty table without a name in mind. When you press Smash, the page picks recordings that together end in your name.
+
+## Rules
+
+Automatic tests hold the code to these.
+
+- A recording may be turned, mirrored and given a start time and place. It is never bent, blended, sped up or slowed down.
+- Blocks may touch only if they were recorded touching. All others have to miss each other, checked between frames too.
+- The ball is the cue. It doesn't push the blocks into place, and no block passes through it.
+- "Same throw, no cheating" is live physics: every block gets a random kick and can hit any other.
+
+## How a throw is made
+
+1. `web/src/letters.ts` turns the name into places for blocks.
+2. Up to six workers each make plans in Rust for 0.4 seconds (`crates/core/src/planner.rs`), and the best one wins.
+3. A plan sends spare blocks away, lets the others hop to a letter, and fills what is left from outside the picture, by pairs that crash in mid-air where it can.
+4. `web/src/stage` plays the chosen recordings with three.js.
+
+## Folders
+
+| Folder | What it is |
+|---|---|
+| `crates/core` | Cubes, recordings, choosing, the honest throw, and the tests of the rules |
+| `crates/recorder` | Records the hops and crashes into `web/public/hops.pack` |
+| `crates/trial` | Many throws in a row, every one checked |
+| `crates/wasm` | The library for the browser |
+| `web` | The page: React, TypeScript, three.js |
+| `web/checks` | Drives the page in Chromium, Firefox and WebKit |
+
+## Commands
+
+```
+./cargo.sh test                              # Rust tests
+./cargo.sh run -p trial -- 1000 400 28       # 1,000 throws, about a minute
+./cargo.sh run -p recorder                   # record again: same seed, same file
+./build-wasm.sh                              # after changing Rust code
+cd web && npm install && npm test && npm run build
+npm run preview -- --port 8794               # then, in another window:
+node checks/use.mjs                          # RIGGED=<address> tests another address
+node checks/throw.mjs webkit 390 844 Maria
+node licences.mjs                            # after changing a dependency
+npx wrangler@4 deploy                        # publish
+```

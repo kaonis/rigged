@@ -1,0 +1,13 @@
+[package]
+name = "trial"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+rigged-core.workspace = true
+rapier3d.workspace = true
+flate2 = "1"
+serde_json = "1"
+
+[dev-dependencies]
+recorder.workspace = true

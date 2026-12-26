@@ -1,0 +1,88 @@
+import { useEffect, useRef } from 'react'
+import type { Kind } from './engine/rust.ts'
+
+export type Counts = Record<Kind, number>
+
+type Props = {
+  open: boolean
+  onclose: () => void
+  /** What the blocks did in the rigged throw on the table, if there is one. */
+  counts: Counts | null
+  /** Shows the same throw without cheating. */
+  onhonest: () => void
+}
+
+const blocks = (n: number) => `${n} ${n === 1 ? 'block' : 'blocks'}`
+
+export function How({ open, onclose, counts, onhonest }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (open && !dialog.current!.open) dialog.current!.showModal()
+    if (!open) dialog.current!.close()
+  }, [open])
+
+  return (
+    <dialog ref={dialog} className="how" aria-labelledby="how" onClose={onclose} onClick={(e) => e.target === e.currentTarget && onclose()}>
+      <article>
+        <header>
+          <h2 id="how">How it works</h2>
+          <button type="button" onClick={onclose}>
+            Close
+          </button>
+        </header>
+        <p className="lead">The ending is rigged. The physics isn’t.</p>
+
+        <h3>Real throws</h3>
+        <p>
+          A physics engine threw cubes across an empty table and recorded them: 3,000 short hops, 500 long ones and 400 pairs that crash in mid-air. None was aimed at a letter. Throws that
+          ended badly, for example with a cube left leaning, were dropped.
+        </p>
+
+        <h3>The trick</h3>
+        <p>
+          When you press Smash, the page takes about half a second to pick a recording for every block, so that together they land as your name. It may turn a recording, mirror it and choose
+          when and where it starts. It never bends one, changes its speed or steers a block. Blocks only touch if they were recorded touching.
+        </p>
+
+        <h3>What you may have missed</h3>
+        <p>Some blocks fly in from outside the picture and others leave it. The ball doesn’t push them. It sets them off, and they stay clear of it.</p>
+        {counts && (
+          <p>
+            In the throw on your table, {blocks(counts.hop)} hopped over from the last name, {counts.in} flew in alone, {counts.crash} crashed into each other on the way in, and {counts.out}{' '}
+            left.
+          </p>
+        )}
+
+        <h3>See for yourself</h3>
+        <p>The same ball falls on the same blocks again, but now every block gets a random kick and can hit any other, in live physics.</p>
+        {counts && (
+          <button type="button" className="smash" onClick={onhonest}>
+            Same throw, no cheating
+          </button>
+        )}
+
+        <h3>1,000 test throws in a row</h3>
+        <dl>
+          <dt>Places in the letters that got a block</dt>
+          <dd>99.7%</dd>
+          <dt>Blocks that strayed from their recording</dt>
+          <dd>0</dd>
+          <dt>Deepest that one block sank into another</dt>
+          <dd>3.9%</dd>
+        </dl>
+
+        <h3>Built with</h3>
+        <p>
+          The choosing and the physics are written in Rust and run as WebAssembly in background workers. The page is React and TypeScript, drawn with three.js, with Rapier as the physics
+          engine. One plan takes 74{'\u00a0'}ms on my Mac, so the page makes several and keeps the best. My first version, in JavaScript, took 118{'\u00a0'}ms and checked less.
+        </p>
+        <p>
+          The name you type isn’t sent anywhere. It’s only in the link, after the #.
+        </p>
+        <p>
+          Made by <a href="https://harry.kaonis.com">Harry Kaonis</a>. <a href="https://github.com/kaonis/rigged">Read the code</a> or the <a href="licences.txt">licences</a>.
+        </p>
+      </article>
+    </dialog>
+  )
+}
