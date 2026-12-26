@@ -27,13 +27,13 @@ export class Crew {
       if (!answer.ok) throw new Error(`${file}: ${answer.status}`)
       return answer
     }
-    const [module, hops] = await Promise.all([
-      get('rigged.wasm').then((r) => r.arrayBuffer()).then((b) => WebAssembly.compile(b)),
+    const [code, hops] = await Promise.all([
+      get('rigged.wasm').then((r) => r.arrayBuffer()),
       get('hops.pack').then((r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),
     ])
     const n = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 2))
     const crew = new Crew(Array.from({ length: n }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })))
-    await Promise.all(crew.workers.map((w) => crew.wake(w, { is: 'start', module, hops: new Uint8Array(hops) })))
+    await Promise.all(crew.workers.map((w) => crew.wake(w, { is: 'start', code, hops: new Uint8Array(hops) })))
     return crew
   }
 
