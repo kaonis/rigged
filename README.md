@@ -38,6 +38,7 @@ After a throw you can drag across the table to turn back time. The page is light
 | `crates/trial` | Many throws in a row, every one checked |
 | `crates/wasm` | The library for the browser |
 | `web` | The page: React, TypeScript, three.js |
+| `web/src/embed` | A small Rigged for other pages. It opens with two saved throws (`web/saved`) and fetches the engine when somebody throws a name |
 | `web/checks` | Drives the page in Chromium, Firefox and WebKit |
 
 ## Commands
@@ -55,6 +56,8 @@ node checks/materials.mjs firefox 800 600    # switches between wood and glass
 node checks/time.mjs                         # drags time, switches light and dark
 node checks/greeting.mjs webkit 390 760      # writes a New Year card and opens it
 node checks/throw.mjs webkit 390 844 Maria
+npm run build:embed && node checks/embed.mjs  # the small build, in web/dist-embed
+node record.mjs                              # records its two throws again
 node licences.mjs                            # after changing a dependency
 npx wrangler@4 deploy                        # publish
 ```

@@ -10,8 +10,10 @@ import { BALL_R } from './ball.ts'
 import type { Ball } from './balls.ts'
 import { Effects } from './effects.ts'
 import { ARRIVED, type Picture, type Take } from './game.ts'
-import { blockMaterials, lightPools, LOOKS, shine } from './looks.ts'
+import { blockMaterials, lampSpot, lightPools, LOOKS, shine } from './looks.ts'
 import { dip } from './pace.ts'
+import { programs, roomLight } from './ready.ts'
+import { Tabletop } from './tabletop.ts'
 
 const MOST = 900
 /** The camera looks down at this angle: steep enough that the top of a block shows far more than its sides. */
@@ -19,6 +21,8 @@ const TILT = (78 * Math.PI) / 180
 /** At most this much lower while the blocks fly. */
 const DIP = (36 * Math.PI) / 180
 const UP = new THREE.Vector3(0, 1, 0)
+/** Where the lamp is, until somebody moves it. */
+const LAMP = new THREE.Vector3(-34, 60, -26)
 /** Pixels kept free above the name. On a tall screen the name is as wide as the picture, so it has to stay below the buttons. */
 const top = (aspect: number) => (aspect < 0.8 ? 72 : 28)
 
@@ -27,17 +31,22 @@ export class Scene {
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(26, 1, 10, 400)
   private materials = blockMaterials()
-  private blocks: THREE.InstancedMesh
+  readonly blocks: THREE.InstancedMesh
   private pools: THREE.InstancedMesh
   private table: THREE.MeshPhysicalMaterial
   private sun = new THREE.DirectionalLight()
   private sky = new THREE.DirectionalLight()
+  /** Set if the page around the table decides its colour. */
+  readonly top: Tabletop | null = null
   readonly effects = new Effects()
   /** How far the camera comes down when the ball lands, from 0 to 1. */
   drama = 0
   /** The picture has to be drawn again. */
   onwarm = () => {}
   private gone = false
+  /** Drawn for the first time. */
+  readonly ready: Promise<void> = Promise.resolve()
+  private awake = false
   private shining: { start: number; from: number; to: number } | null = null
   private ring: THREE.Mesh
   /** Full height divided by the height that is free for the name. */
@@ -46,7 +55,7 @@ export class Scene {
   private desk: HTMLElement
 
   /** `desk` holds the controls at the bottom. The name is kept above it. */
-  constructor(element: HTMLElement, desk: HTMLElement) {
+  constructor(element: HTMLElement, desk: HTMLElement, inPage = false) {
     this.element = element
     this.desk = desk
     const small = matchMedia('(pointer: coarse)').matches
@@ -56,9 +65,9 @@ export class Scene {
     r.toneMapping = THREE.NoToneMapping
     element.append(r.domElement)
 
-    this.scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture
+    if (!inPage) this.scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture
     const { sun, sky } = this
-    sun.position.set(-34, 60, -26)
+    sun.position.copy(LAMP)
     sun.castShadow = true
     sun.shadow.mapSize.setScalar(small ? 2048 : 4096)
     Object.assign(sun.shadow.camera, { left: -66, right: 66, top: 58, bottom: -58, near: 10, far: 150 })
@@ -70,6 +79,7 @@ export class Scene {
 
     const table = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), (this.table = new THREE.MeshPhysicalMaterial({ roughness: 0.92, specularIntensity: 0.3 })))
     table.rotation.x = -Math.PI / 2
+    if (inPage) this.top = new Tabletop(this.table)
     table.receiveShadow = true
     this.blocks = new THREE.InstancedMesh(paintedBlock(), this.materials.wood, MOST)
     this.blocks.castShadow = this.blocks.receiveShadow = true
@@ -85,12 +95,26 @@ export class Scene {
     // Draw everything once now, so that the first throw doesn't have to wait for the graphics card.
     this.blocks.count = 1
     this.point(this.stand({ w: 48, z: 24 }))
-    r.render(this.scene, this.camera)
-    // The other material gets ready in the background, or the first switch would stop the picture for a moment.
     const sample = new THREE.InstancedMesh(this.blocks.geometry, this.materials.glass, 1).add(this.pools.clone())
     sample.receiveShadow = true
+    if (inPage) {
+      this.ready = this.prepare(sample)
+      return
+    }
+    r.render(this.scene, this.camera)
+    // The other material gets ready in the background, or the first switch would stop the picture for a moment.
     void r.compileAsync(sample, this.camera, this.scene).catch(() => {})
+    this.awake = true
     this.warm()
+  }
+
+  /** Inside another page nothing is drawn before all programs are ready, because that page would stand still too. */
+  private async prepare(sample: THREE.Object3D) {
+    this.scene.environment = await roomLight(this.renderer)
+    await programs(this.renderer, this.scene, this.camera, this.blocks.geometry, sample)
+    if (this.gone) return
+    this.awake = true
+    this.rehearse()
   }
 
   /** Changes what the blocks are made of, and the light with it. Works at any time, also during a throw. */
@@ -99,12 +123,41 @@ export class Scene {
     this.scene.background = new THREE.Color(table)
     this.table.color.set(table)
     this.sun.color.set(sun[0])
-    this.sun.intensity = sun[1]
+    this.bright = sun[1]
+    this.lamp(this.sun.position.x, this.sun.position.z)
     this.sky.color.set(sky[0])
     this.sky.intensity = sky[1]
     this.scene.environmentIntensity = room
     this.blocks.material = this.materials[material]
     this.pools.visible = pools
+  }
+
+  private bright = 1
+  /** Moves the lamp over the table. The strength makes up for the angle, so the table keeps its colour. */
+  lamp(x: number, z: number) {
+    this.sun.position.set(x, LAMP.y, z)
+    this.sun.intensity = this.bright * (this.sun.position.length() / LAMP.length())
+  }
+
+  private pointer = { x: 0, y: 0, on: 0 }
+  /** Where the pointer is in the picture, and how much the lamp hangs over it, from 0 to 1. */
+  under(x: number, y: number, on: number) {
+    this.pointer = { x, y, on }
+  }
+  /** Finds the spot on the table under the pointer. The camera moves, so this is done for every picture. */
+  private aimLamp() {
+    const { x, y, on } = this.pointer
+    const { clientWidth: w, clientHeight: h } = this.element
+    if (!w || !h) return
+    const eye = this.camera.position
+    const ray = new THREE.Vector3((x / w) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(this.camera).sub(eye).normalize()
+    const long = eye.y / Math.max(0.15, -ray.y)
+    lampSpot.value.set(eye.x + ray.x * long, eye.z + ray.z * long, on)
+  }
+
+  /** Pixels on the graphics card for one pixel of the page. */
+  get sharp() {
+    return this.renderer.getPixelRatio()
   }
 
   get aspect() {
@@ -172,6 +225,7 @@ export class Scene {
 
   /** Returns whether something other than the throw still moves. */
   draw({ blocks, ball, hit, frame, from, to, glide, shake }: Picture, target: Point | null): boolean {
+    if (!this.awake) return true
     const now = performance.now() / 1000
     const pixel = this.renderer.getPixelRatio() * Math.min(1.4, this.element.clientHeight / 760)
     if (blocks.is === 'lying') {
@@ -191,6 +245,7 @@ export class Scene {
     if (target) this.ring.position.set(target.x, 0.03, target.z)
     const down = hit ? dip(frame, this.drama) : 0
     this.point(this.stand(from, down).lerp(this.stand(to, down), glide), shake)
+    this.aimLamp()
     this.renderer.render(this.scene, this.camera)
     return party || !!this.shining
   }
@@ -250,14 +305,15 @@ export class Scene {
    * this one before it reaches the screen. Otherwise the first smash would stop for a moment on a slow phone.
    */
   private warm() {
-    const rehearse = () => {
-      if (this.gone) return
-      this.effects.group.traverse((o) => (o.visible = true))
-      this.ring.visible = true
-      this.renderer.render(this.scene, this.camera)
-      this.onwarm()
-    }
-    void this.renderer.compileAsync(this.effects.group, this.camera, this.scene).then(rehearse, () => {})
+    void this.renderer.compileAsync(this.effects.group, this.camera, this.scene).then(() => this.rehearse(), () => {})
+  }
+  private rehearse() {
+    if (this.gone) return
+    this.effects.group.traverse((o) => (o.visible = true))
+    this.ring.visible = true
+    this.aimLamp()
+    this.renderer.render(this.scene, this.camera)
+    this.onwarm()
   }
 
   dispose() {

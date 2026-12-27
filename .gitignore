@@ -4,3 +4,4 @@ target
 web/dist
 web/.wrangler
 web/node_modules
+web/dist-embed

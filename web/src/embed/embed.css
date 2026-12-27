@@ -1,0 +1,18 @@
+html,
+body,
+#table {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+#table {
+  position: relative;
+  cursor: grab;
+  touch-action: pan-y; /* sideways turns back time, up and down scrolls the page around */
+}
+#table:active {
+  cursor: grabbing;
+}
+canvas {
+  display: block;
+}
