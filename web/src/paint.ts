@@ -14,11 +14,12 @@ export const SIDES = [
 /** The number of a side, or all six from left to right. */
 export type Paint = number | 'rainbow'
 
-/** The side that should be on top in each spot. */
-export function sidesFor(paint: Paint, spots: Spot[]): number[] {
+/** The side that should be on top in each spot. In a rainbow, hearts and stars keep a colour of their `own`. */
+export function sidesFor(paint: Paint, spots: Spot[], own: (number | null)[] = []): number[] {
   if (paint !== 'rainbow') return spots.map(() => paint)
   const xs = spots.map((s) => s[0])
-  const left = Math.min(...xs)
-  const wide = Math.max(...xs) - left || 1
-  return xs.map((x) => Math.min(SIDES.length - 1, Math.floor(((x - left) / wide) * SIDES.length)))
+  const letters = xs.filter((_, i) => own[i] == null)
+  const left = Math.min(...letters)
+  const wide = Math.max(...letters) - left || 1
+  return xs.map((x, i) => own[i] ?? Math.min(SIDES.length - 1, Math.floor(((x - left) / wide) * SIDES.length)))
 }

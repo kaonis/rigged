@@ -1,4 +1,4 @@
-/** How the two materials are drawn: painted wood by day, coloured glass by night. */
+/** How the two materials are drawn, by day and by night. */
 import * as THREE from 'three'
 import type { Material } from '../material.ts'
 import { SIDES } from '../paint.ts'
@@ -9,29 +9,38 @@ export type Look = {
   sky: [colour: string, strength: number]
   /** How strongly the surroundings are reflected. */
   room: number
-  block: THREE.Material
   /** Light that falls through the blocks onto the table. */
   pools: boolean
 }
 
-export const looks = (): Record<Material, Look> => ({
+export const LOOKS: Record<Material, { day: Look; night: Look }> = {
   wood: {
-    table: '#1a35a0',
-    sun: ['#fff0dc', 2.35],
-    sky: ['#dff3ff', 0.5],
-    room: 0.3,
-    block: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, specularIntensity: 0.3 }),
-    pools: false,
+    day: { table: '#1a35a0', sun: ['#fff0dc', 2.35], sky: ['#dff3ff', 0.5], room: 0.3, pools: false },
+    // One warm lamp.
+    night: { table: '#111b5c', sun: ['#ffe4c0', 2.45], sky: ['#8fa6ff', 0.3], room: 0.16, pools: false },
   },
   glass: {
-    table: '#0d1238',
-    sun: ['#cfdcff', 1.1],
-    sky: ['#8fa6ff', 0.35],
-    room: 0.35,
-    block: glass(),
-    pools: true,
+    day: { table: '#1a35a0', sun: ['#fff0dc', 1.7], sky: ['#dff3ff', 0.5], room: 0.4, pools: true },
+    night: { table: '#0d1238', sun: ['#cfdcff', 1.1], sky: ['#8fa6ff', 0.35], room: 0.35, pools: true },
   },
-})
+}
+
+/** Where the light that runs through a finished name is now, from left to right. */
+export const shine = { value: -1e3 }
+
+export const blockMaterials = (): Record<Material, THREE.Material> => ({ wood: wood(), glass: glass() })
+
+const SHINE = 'float run = (vAcross - shine) / 3.2; totalEmissiveRadiance += (vColor.rgb * 0.75 + 0.2) * exp(-run * run);'
+
+function wood(): THREE.Material {
+  const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, specularIntensity: 0.3 })
+  m.onBeforeCompile = (s) => {
+    s.uniforms.shine = shine
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAcross;').replace('#include <project_vertex>', '#include <project_vertex>\nvAcross = (modelMatrix * instanceMatrix * vec4(position, 1.0)).x;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAcross; uniform float shine;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${SHINE}`)
+  }
+  return m
+}
 
 /**
  * Glass without real see-through, which phones can't draw fast enough. Each point follows one bent ray to the far
@@ -41,16 +50,19 @@ export const looks = (): Record<Material, Look> => ({
 function glass(): THREE.Material {
   const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.12, specularIntensity: 1 })
   m.onBeforeCompile = (s) => {
+    s.uniforms.shine = shine
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec3 vOut; varying vec3 vEye;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec3 vOut; varying vec3 vEye; varying float vAcross;')
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
         vAt = position; vOut = normal;
-        vEye = transpose(mat3(instanceMatrix)) * (cameraPosition - (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz);`,
+        vec3 inWorld = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+        vAcross = inWorld.x;
+        vEye = transpose(mat3(instanceMatrix)) * (cameraPosition - inWorld);`,
       )
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec3 vOut; varying vec3 vEye;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec3 vOut; varying vec3 vEye; varying float vAcross; uniform float shine;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.3;')
       .replace(
         '#include <emissivemap_fragment>',
@@ -63,7 +75,8 @@ function glass(): THREE.Material {
         vec3 near = abs(vAt);
         float rim = near.x + near.y + near.z - max(near.x, max(near.y, near.z)) - min(near.x, min(near.y, near.z));
         float lit = 0.52 + 0.3 * smoothstep(0.3, 0.36, edge) + 0.5 * smoothstep(0.38, 0.45, rim);
-        totalEmissiveRadiance += vColor.rgb * mix(vColor.rgb, vec3(1.0), 0.5 + 0.35 * edge) * lit;`,
+        totalEmissiveRadiance += vColor.rgb * mix(vColor.rgb, vec3(1.0), 0.5 + 0.35 * edge) * lit;
+        ${SHINE}`,
       )
   }
   return m
@@ -73,13 +86,13 @@ function glass(): THREE.Material {
 export function lightPools(places: THREE.InstancedBufferAttribute, most: number): THREE.InstancedMesh {
   const flat = new THREE.PlaneGeometry(2, 2)
   const material = new THREE.ShaderMaterial({
-    uniforms: { paint: { value: SIDES.map((s) => new THREE.Color(s.colour)) } },
+    uniforms: { paint: { value: SIDES.map((s) => new THREE.Color(s.colour)) }, shine },
     transparent: true,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     vertexShader: `
-      uniform vec3 paint[6];
+      uniform vec3 paint[6]; uniform float shine;
       varying vec3 vPaint; varying vec2 vAt;
       void main() {
         vec3 up = vec3(instanceMatrix[0].y, instanceMatrix[1].y, instanceMatrix[2].y);
@@ -88,6 +101,8 @@ export function lightPools(places: THREE.InstancedBufferAttribute, most: number)
         vec3 at = instanceMatrix[3].xyz;
         float high = max(0.0, at.y - 0.5);
         vPaint = at.y < 0.0 ? vec3(0.0) : all / (dot(plus + minus, vec3(1.0)) * (1.0 + high * high * 0.25));
+        float run = (at.x - shine) / 3.2;
+        vPaint *= 1.0 + 1.4 * exp(-run * run);
         vAt = position.xy;
         vec2 away = vec2(0.794, 0.607);
         vec2 middle = at.xz + away * (0.6 + high * 0.68);

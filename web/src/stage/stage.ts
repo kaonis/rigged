@@ -2,7 +2,9 @@
 import { Crew } from '../engine/crew.ts'
 import type { Material } from '../material.ts'
 import { Scribe } from '../scribe.ts'
+import type { Ball } from './balls.ts'
 import { Game, type Take } from './game.ts'
+import { pace } from './pace.ts'
 import { Scene } from './scene.ts'
 import { Sound } from './sound.ts'
 
@@ -19,10 +21,28 @@ export type Status = {
 
 export const START: Status = { loading: true, broken: false, busy: false, next: null, landed: null, other: null, aimed: false }
 
+/** How far a finger has to move before it takes hold of time, in pixels. */
+const GRIP = 12
+
+export type Options = {
+  /** What lies on the table at the start. */
+  first: string
+  tidy?: boolean
+  ball?: Ball
+  /** How much slow motion and how much the camera moves when the ball lands, from 0 to 1. */
+  drama?: number
+}
+
 export class Stage {
   readonly game: Game
   readonly sound = new Sound()
   onstatus = (_s: Status) => {}
+  /** A name has landed for the first time. */
+  onland = (_name: string) => {}
+  /** The table was tapped. Without this, a tap chooses where the next ball lands. */
+  ontap: (() => void) | null = null
+  /** Somebody turned back time. */
+  onscrub = () => {}
   private scene: Scene
   private crew: Crew | null = null
   private broken = false
@@ -33,8 +53,16 @@ export class Stage {
   private calm = matchMedia('(prefers-reduced-motion: reduce)')
   private scribe = new Scribe()
 
-  constructor(element: HTMLElement, desk: HTMLElement, first: string) {
+  private element: HTMLElement
+  private grip: { id: number; x: number; way: number } | null = null
+  private at = 1
+  private wild = 0
+
+  constructor(element: HTMLElement, desk: HTMLElement, { first, tidy, ball = 'iron', drama = 0.4 }: Options) {
+    this.element = element
     this.scene = new Scene(element, desk)
+    this.scene.onwarm = () => (this.dirty = true)
+    if (ball !== 'iron') this.scene.use(ball)
     this.game = new Game(
       {
         letters: (name) => this.scribe.letters(name, this.scene.aspect),
@@ -44,20 +72,34 @@ export class Stage {
         random: Math.random,
       },
       first,
+      tidy,
     )
+    this.drama = drama
+    this.game.pace = (frame) => pace(frame, this.scene.drama)
+    const calm = () => (this.drama = this.wild)
+    this.calm.addEventListener('change', calm)
+    this.game.onland = (name, size) => {
+      this.scene.runLight(size)
+      this.onland(name)
+    }
+    this.scene.effects.onboom = (size) => this.sound.boom(size)
     this.game.onchange = () => this.changed()
     this.game.onhit = () => {
       performance.mark('hit') // shows in the browser's timeline, and check.mjs reads it
-      this.sound.thud()
+      this.sound.thud(ball)
+      if (!this.calm.matches) navigator.vibrate?.(ball === 'iron' ? 35 : [30, 40, 15])
     }
-    this.game.onknock = (n, strength) => this.sound.knock(n, strength)
+    this.game.onknock = (n, strength, part) => this.sound.knock(n, strength, part)
     this.game.onproblem = (e) => this.fail(e)
     this.watch = new ResizeObserver(() => {
       this.scene.resize()
       this.dirty = true
     })
     this.watch.observe(element)
-    element.addEventListener('pointerdown', this.tap)
+    element.addEventListener('pointerdown', this.down)
+    element.addEventListener('pointermove', this.move)
+    element.addEventListener('pointerup', this.up)
+    element.addEventListener('pointercancel', this.up)
     Crew.start().then(
       (crew) => {
         this.crew = crew
@@ -77,14 +119,19 @@ export class Stage {
       if (!moved && !this.dirty) return
       const picture = this.game.picture()
       if (this.calm.matches) picture.shake = 0
-      this.scene.draw(picture, this.game.target)
-      this.dirty = false
+      this.dirty = this.scene.draw(picture, this.game.target)
     }
     requestAnimationFrame(loop)
   }
 
-  wear(material: Material) {
-    this.scene.wear(material)
+  /** How much slow motion and how much the camera moves when the ball lands, from 0 to 1. */
+  set drama(value: number) {
+    this.wild = value
+    this.scene.drama = this.calm.matches ? 0 : value
+  }
+
+  wear(material: Material, dark: boolean) {
+    this.scene.wear(material, dark)
     this.sound.wear(material)
     this.dirty = true
   }
@@ -110,9 +157,57 @@ export class Stage {
     this.changed()
   }
 
-  private tap = (e: PointerEvent) => {
+  /** Fireworks over the table. */
+  celebrate(shells: number, seconds: number) {
+    const { to } = this.game.picture()
+    this.scene.effects.celebrate(performance.now() / 1000, this.scene.seen(to), this.calm.matches ? Math.ceil(shells / 4) : shells, seconds)
+    this.dirty = true
+  }
+
+  /** Clears the table and starts with this name. */
+  restart(name: string) {
+    this.sound.hush()
+    this.scene.effects.quiet()
+    this.game.restart(name)
+  }
+
+  private down = (e: PointerEvent) => {
+    if (e.isPrimary && !this.grip) this.grip = { id: e.pointerId, x: e.clientX, way: 0 }
+  }
+  /** Dragging across the table turns back time. The first direction goes back, the other one forward again. */
+  private move = (e: PointerEvent) => {
+    const g = this.grip
+    if (!g || g.id !== e.pointerId) return
+    const far = e.clientX - g.x
+    if (!g.way) {
+      if (Math.abs(far) < GRIP || !this.game.hold()) return
+      this.element.setPointerCapture(e.pointerId)
+      this.grip = { ...g, x: e.clientX, way: Math.sign(far) }
+      return this.onscrub()
+    }
+    this.game.scrub(1 - (far * g.way) / (Math.min(this.element.clientWidth, 900) * 0.7))
+    this.dirty = true
+  }
+  private up = (e: PointerEvent) => {
+    const g = this.grip
+    if (!g || g.id !== e.pointerId) return
+    this.grip = null
+    if (g.way) return this.game.release()
+    if (e.type !== 'pointerup' || Math.abs(e.clientX - g.x) > GRIP) return
     const p = this.scene.tableAt(e.clientX, e.clientY)
-    if (p) this.game.aimAt(p)
+    if (p && !(this.ontap && this.game.busy)) this.game.aimAt(p)
+    this.ontap?.()
+  }
+
+  /** The same with the arrow keys: `by` is a part of the throw. */
+  nudge(by: number) {
+    if (this.game.hold()) this.at = 1, this.onscrub()
+    this.at = Math.max(0, Math.min(1, this.at + by))
+    this.game.scrub(this.at)
+    this.dirty = true
+  }
+  release() {
+    this.game.release()
   }
 
   private fail(e: unknown) {

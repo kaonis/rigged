@@ -5,7 +5,9 @@ import { MATERIALS, type Material } from './material.ts'
 import { lineOf, linkFor, MOST, wordsFrom, type Word } from './message.ts'
 import { LONGEST, readName } from './name.ts'
 import { SIDES, type Paint } from './paint.ts'
+import { SoundButton } from './SoundButton.tsx'
 import { Stage, START, type Status } from './stage/stage.ts'
+import { chooseDark, isDark, useDark } from './theme.ts'
 
 const touch = () => matchMedia('(pointer: coarse)').matches
 /** Some phones don't say they are touch devices, but an open keyboard takes a large part of the picture. */
@@ -35,6 +37,9 @@ export function App() {
   const [paint, setPaint] = useState<Paint>('rainbow')
   const [material, setMaterial] = useState<Material>('wood')
   const worn = useRef(material)
+  const dark = useDark()
+  /** Nobody needs to be told twice that time can be dragged. */
+  const [scrubbed, setScrubbed] = useState(false)
   const [message, setMessage] = useState<Message>({ words: [], writing: false, shown: null })
   const now = useRef(message)
   const [explaining, setExplaining] = useState(false)
@@ -100,13 +105,15 @@ export function App() {
   useEffect(() => {
     let s: Stage
     try {
-      s = stage.current = new Stage(table.current!, desk.current!, 'HELLO')
+      s = stage.current = new Stage(table.current!, desk.current!, { first: 'HELLO' })
     } catch (e) {
       console.error(e)
       setBlind(true)
       return
     }
     s.onstatus = setStatus
+    s.wear(worn.current, isDark())
+    s.onscrub = () => setScrubbed(true)
     const open = () => {
       const read = wordsFrom(location.hash)
       if (!read) return
@@ -165,7 +172,7 @@ export function App() {
   function wear(next: Material) {
     worn.current = next
     setMaterial(next)
-    stage.current!.wear(next)
+    stage.current!.wear(next, isDark())
   }
 
   /** The blocks on the table change at once. No new throw is needed. */
@@ -210,6 +217,8 @@ export function App() {
     if (!receiving && !touch()) input.current?.focus({ preventScroll: true })
   }, [receiving])
 
+  useEffect(() => stage.current?.wear(worn.current, dark), [dark])
+
   function again() {
     stage.current!.sound.wake()
     setCopied(null)
@@ -233,15 +242,29 @@ export function App() {
     if (shown === 0) return `This message has ${words.length} words. Smash to see the first.`
     if (shown !== null) return shown < words.length && status.landed ? `${words.length - shown} more to go.` : ''
     if (writing) return `${lineOf(words)} / …`
-    return words.length > 1 ? lineOf(words) : ''
+    if (words.length > 1) return lineOf(words)
+    return status.landed && !scrubbed ? 'Drag across the table to turn back time.' : ''
   }
 
   return (
     <main data-material={material}>
       <h1 className="unseen">Type a name and smash the blocks into it</h1>
-      <div className="table" ref={table} />
-      <button className="corner left" type="button" onClick={() => setExplaining(true)}>
-        How it works
+      <div
+        className="table"
+        ref={table}
+        role="slider"
+        tabIndex={status.landed ? 0 : -1}
+        aria-label="Time in this throw"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={100}
+        onKeyDown={(e) => (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (e.preventDefault(), stage.current?.nudge(e.key === 'ArrowLeft' ? -0.015 : 0.015))}
+        onKeyUp={() => stage.current?.release()}
+        onBlur={() => stage.current?.release()}
+      />
+      <button className="corner left" type="button" aria-label="How it works" onClick={() => setExplaining(true)}>
+        <span>How it works</span>
+        <b aria-hidden="true">?</b>
       </button>
       <div className="right">
         <div className="materials" role="group" aria-label="What the blocks are made of">
@@ -251,13 +274,12 @@ export function App() {
             </button>
           ))}
         </div>
-        <button className="corner" type="button" aria-pressed={sound} aria-label="Sound" onClick={() => (stage.current?.sound.set(!sound), setSound(!sound))}>
-          <span>{sound ? 'Sound on' : 'Sound off'}</span>
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" aria-hidden="true">
-            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" strokeLinejoin="round" />
-            <path d={sound ? 'M15.5 9.5a4 4 0 0 1 0 5M18 7a7.5 7.5 0 0 1 0 10' : 'M16 9.5l5 5M21 9.5l-5 5'} />
+        <button className="corner bare" type="button" aria-pressed={dark} aria-label="Dark mode" onClick={() => chooseDark(!dark)}>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {dark ? <path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z" /> : <path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM12 2.8v1M12 20.2v1M2.8 12h1M20.2 12h1M5.5 5.5l.7.7M17.8 17.8l.7.7M5.5 18.5l.7-.7M17.8 6.2l.7-.7" />}
           </svg>
         </button>
+        <SoundButton on={sound} label="Sound" text={sound ? 'Sound on' : 'Sound off'} onclick={() => (stage.current?.sound.set(!sound), setSound(!sound))} />
       </div>
       <div className="desk" ref={desk}>
         <p role="status">{note()}</p>

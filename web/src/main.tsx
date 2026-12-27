@@ -2,7 +2,13 @@ import '@fontsource-variable/commissioner/wght.css'
 import './style.css'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
+import { Greeting } from './Greeting.tsx'
 import { loadFont } from './letters.ts'
+import { paintPage } from './theme.ts'
+
+/** The New Year pages are always at night. */
+const greeting = 'greeting' in document.documentElement.dataset
+paintPage(greeting || undefined)
 
 // Safari runs plain http pages without fast machine code since iOS 27, and a throw then takes seconds to plan.
 if (location.protocol === 'http:' && location.hostname.endsWith('kaonis.com')) {
@@ -12,4 +18,4 @@ if (location.protocol === 'http:' && location.hostname.endsWith('kaonis.com')) {
 
 // The letters on the table are drawn with this font, so it has to be here first.
 await Promise.allSettled([loadFont('A'), loadFont('Ω')])
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(greeting ? <Greeting lang={document.documentElement.lang === 'el' ? 'el' : 'en'} /> : <App />)

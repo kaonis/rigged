@@ -1,0 +1,142 @@
+/** The New Year greeting: 2026 is on the table, and every smash says a bit more. */
+import { useEffect, useRef, useState } from 'react'
+import { loadFont } from './letters.ts'
+import { Make } from './Make.tsx'
+import { SoundButton } from './SoundButton.tsx'
+import { Stage, START, type Status } from './stage/stage.ts'
+import { BALL, cardFrom, SAY, stepsOf, type Card, type Lang } from './wishes.ts'
+
+const OLD = '2026'
+/** Senders whose name leads to their page. */
+const PLACES: Record<string, string> = { 'harry kaonis': 'https://harry.kaonis.com' }
+
+export function Greeting({ lang }: { lang: Lang }) {
+  const table = useRef<HTMLDivElement>(null)
+  const desk = useRef<HTMLDivElement>(null)
+  const stage = useRef<Stage | null>(null)
+  const [status, setStatus] = useState<Status>(START)
+  const [blind, setBlind] = useState(false)
+  const [sound, setSound] = useState(true)
+  const [making, setMaking] = useState(location.hash === '#send')
+  const [card, setCard] = useState<Card | null>(() => cardFrom(location.hash))
+  /** How many steps have been thrown. */
+  const [at, setAt] = useState(0)
+  const place = useRef({ at: 0, steps: stepsOf(card, lang), opening: false })
+
+  const say = SAY[lang]
+  const steps = stepsOf(card, lang)
+  // Without a card nobody knows who is reading, so Greek stays polite.
+  const work = card?.tone !== 'close'
+
+  const warm = (word?: string) => word && void loadFont(word).then(() => stage.current?.typed(word), () => {})
+
+  async function next() {
+    const p = place.current
+    const s = stage.current
+    if (!s || p.opening || p.at >= p.steps.length || s.occupied) return
+    p.opening = true
+    s.sound.wake()
+    const word = p.steps[p.at]
+    await loadFont(word).catch(() => {})
+    await s.prepare(word)
+    // It may have been started afresh in the meantime.
+    if (place.current === p) {
+      // The full show once. After that everybody wants to read on.
+      s.drama = p.at ? 0.45 : 1
+      s.throwName(word)
+      setAt(++p.at)
+      warm(p.steps[p.at])
+    }
+    p.opening = false
+  }
+
+  function restart(from: Card | null) {
+    place.current = { at: 0, steps: stepsOf(from, lang), opening: false }
+    setCard(from)
+    setAt(0)
+    stage.current?.restart(OLD)
+    warm(place.current.steps[0])
+  }
+
+  useEffect(() => {
+    let s: Stage
+    try {
+      s = stage.current = new Stage(table.current!, desk.current!, { first: OLD, tidy: true, ball: BALL[lang], drama: 1 })
+    } catch (e) {
+      console.error(e)
+      setBlind(true)
+      return
+    }
+    s.wear('glass', true)
+    s.onstatus = setStatus
+    s.ontap = () => void next()
+    s.onland = () => {
+      const { at, steps } = place.current
+      const last = at === steps.length
+      s.celebrate(last ? 16 : at === 1 ? 9 : 6, last ? 6 : at === 1 ? 3.2 : 2)
+      if (last) s.sound.tune()
+    }
+    warm(place.current.steps[0])
+    const wake = () => s.sound.wake()
+    const open = () => (location.hash === '#send' ? setMaking(true) : restart(cardFrom(location.hash)))
+    addEventListener('pointerdown', wake, { once: true })
+    addEventListener('keydown', wake, { once: true })
+    addEventListener('hashchange', open)
+    return () => {
+      removeEventListener('pointerdown', wake)
+      removeEventListener('keydown', wake)
+      removeEventListener('hashchange', open)
+      s.stop()
+    }
+  }, [])
+
+  const over = at === steps.length && !!status.landed
+  function note(): string {
+    if (blind) return say.blind
+    if (status.broken) return say.broken
+    if (status.loading && at) return say.loading
+    if (over) return say.end(work)
+    if (!at) return `${card?.from ? say.from(card.from) + ' ' : ''}${say.open(work)}`
+    if (!status.landed) return ''
+    return say.more(work)[steps.length === 3 ? at - 1 : 0]
+  }
+  // Somebody who taps fast is still tapping when the buttons change.
+  const ended = useRef(0)
+  useEffect(() => void (ended.current = performance.now()), [over])
+  const meant = () => performance.now() - ended.current > 700
+  const link = card && PLACES[card.from.toLowerCase()]
+
+  return (
+    <main className="greeting">
+      <h1 className="unseen">{say.title}</h1>
+      <div className="table" ref={table} />
+      <div className="right">
+        <SoundButton on={sound} label={say.sound} onclick={() => (stage.current?.sound.set(!sound), setSound(!sound))} />
+      </div>
+      <div className="desk" ref={desk}>
+        <p role="status" className={over ? 'wish' : undefined}>
+          {note()}
+        </p>
+        {/* The row keeps its height, so nothing on the table moves. */}
+        <div className="row">
+          {over ? (
+            <>
+              <button type="button" className="smash" onClick={() => meant() && setMaking(true)}>
+                {say.send(work)}
+              </button>
+              <button type="button" className="quiet" onClick={() => meant() && restart(card)}>
+                {say.again}
+              </button>
+            </>
+          ) : (
+            <button type="button" className="smash" aria-disabled={status.busy} disabled={status.broken || blind} onClick={() => void next()}>
+              {say.smash(work)[Math.min(at, steps.length - 1)]}
+            </button>
+          )}
+        </div>
+        <div className="signed">{over && card?.from && (link ? <a href={link}>{card.from}</a> : card.from)}</div>
+      </div>
+      <Make open={making} lang={lang} onclose={() => setMaking(false)} />
+    </main>
+  )
+}

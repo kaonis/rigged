@@ -8,7 +8,7 @@ Type a name. A ball smashes the blocks, and they land as that name: [rigged.kaon
 
 Automatic tests hold the code to these.
 
-- A recording may be turned, mirrored and given a start time and place. It is never bent, blended, sped up or slowed down.
+- A recording may be turned, mirrored and given a start time and place. It is never bent, blended, or played at another speed than the rest: slow motion slows everything at once, the ball included.
 - Blocks may touch only if they were recorded touching. All others have to miss each other, checked between frames too.
 - Every block is painted alike, one colour per side, and keeps its paint. The colour you ask for lands on top because the page only picks recordings that roll the block that way. A block from outside is turned before it comes into view.
 - The ball is the cue. It doesn't push the blocks into place, and no block passes through it.
@@ -24,6 +24,10 @@ Automatic tests hold the code to these.
 Several words can be sent in one link, and whoever opens it smashes them one by one. The link holds the words and colours after the `#` (`web/src/message.ts`), so they never reach a server.
 
 The blocks can be wood or glass (`web/src/stage/looks.ts` and `knock.ts`). That changes the look and the sound. The recordings stay the same.
+
+After a throw you can drag across the table to turn back time. The page is light or dark, like the device, or as you choose.
+
+[/2027](https://rigged.kaonis.com/2027) and [/kalixronia](https://rigged.kaonis.com/kalixronia) are New Year greetings in English and Greek (`web/src/Greeting.tsx`, `wishes.ts`). Each smash says more, with fireworks (`stage/effects.ts`, `sparks.ts`), and `#send` opens a form that writes a card for somebody.
 
 ## Folders
 
@@ -48,6 +52,8 @@ npm run preview -- --port 8794               # then, in another window:
 node checks/use.mjs                          # RIGGED=<address> tests another address
 node checks/message.mjs webkit 390 760       # writes a message and opens its link
 node checks/materials.mjs firefox 800 600    # switches between wood and glass
+node checks/time.mjs                         # drags time, switches light and dark
+node checks/greeting.mjs webkit 390 760      # writes a New Year card and opens it
 node checks/throw.mjs webkit 390 844 Maria
 node licences.mjs                            # after changing a dependency
 npx wrangler@4 deploy                        # publish

@@ -4,15 +4,16 @@ import type { Letters, Size } from '../letters.ts'
 import { sidesFor, type Paint } from '../paint.ts'
 import { ballY, choosePlace, gapNear } from './ball.ts'
 
-/** One finished recording of a throw, with what is needed to show it. */
-export type Take = { kind: 'rigged' | 'honest'; result: Throw; end: number; knocks: Float32Array }
+/** One finished recording of a throw, with what is needed to show it. `starts` is the first frame in which a block moves. */
+export type Take = { kind: 'rigged' | 'honest'; result: Throw; end: number; knocks: Float32Array; starts: Uint16Array }
 
 /** One ball, dropped once. It can be shown rigged and honest, from the same start. */
 export type Round = { name: string; before: Block[]; from: Size; to: Size; hit: Point; rigged: Take | null }
 
 type State =
   | { is: 'still'; blocks: Block[]; size: Size }
-  | { is: 'falling'; round: Round; kind: Take['kind']; take: Take | null; frame: number }
+  | { is: 'falling'; round: Round; kind: Take['kind']; take: Take | null; frame: number; replay?: boolean }
+  | { is: 'scrubbing'; round: Round; take: Take; frame: number }
   | { is: 'landed'; round: Round; take: Take }
   | { is: 'rewinding'; round: Round; take: Take; part: number; then: () => void }
 
@@ -20,6 +21,9 @@ type State =
 export type Picture = {
   blocks: { is: 'lying'; list: Block[] } | { is: 'moving'; take: Take; frame: number }
   ball: { x: number; y: number; z: number } | null
+  /** Where the ball lands in this throw, and how far the throw is. */
+  hit: Point | null
+  frame: number
   from: Size
   to: Size
   glide: number
@@ -53,23 +57,42 @@ export class Game {
   paint: Paint = 'rainbow'
   onchange = () => {}
   onhit = () => {}
-  onknock = (_count: number, _strength: number) => {}
+  /** `part` says how far the throw is, from 0 to 1. */
+  onknock = (_count: number, _strength: number, _part: number) => {}
+  /** A name has just landed, and it is not a replay. */
+  onland = (_name: string, _size: Size) => {}
   onproblem = (_e: unknown) => {}
+  /** How fast time runs in a frame of a throw. 1 is real time. */
+  pace = (_frame: number) => 1
 
   private help: Help
-  constructor(help: Help, first: string) {
+  constructor(help: Help, first: string, tidy = false) {
     this.help = help
-    const { spots, size } = help.letters(first)
+    this.state = this.lay(first, tidy)
+  }
+
+  /** Puts a name on the table without a throw. Tidy ones show their colours, others lie any side up. */
+  private lay(name: string, tidy: boolean): State {
+    const { help } = this
+    const { spots, size, own } = help.letters(name)
+    const sides = tidy ? sidesFor('rainbow', spots, own) : null
     // Any side up, turned any way.
-    const lie = ([x, z]: [number, number]): Block => {
+    const lie = ([x, z]: [number, number], i: number): Block => {
       const yaw = help.random() * Math.PI
-      return { x, z, q: times([0, Math.sin(yaw), 0, Math.cos(yaw)], UPRIGHT[Math.floor(help.random() * 6)]) }
+      return { x, z, q: times([0, Math.sin(yaw), 0, Math.cos(yaw)], UPRIGHT[sides?.[i] ?? Math.floor(help.random() * 6)]) }
     }
-    this.state = { is: 'still', size, blocks: spots.map(lie) }
+    return { is: 'still', size, blocks: spots.map(lie) }
+  }
+
+  /** Starts afresh with this name on the table. */
+  restart(name: string) {
+    this.waiting = this.aim = null
+    this.state = this.lay(name, true)
+    this.onchange()
   }
 
   get busy() {
-    return this.state.is === 'falling' || this.state.is === 'rewinding'
+    return this.state.is === 'falling' || this.state.is === 'rewinding' || this.state.is === 'scrubbing'
   }
   /** What the button may offer: the kind of throw that is not on the table now. */
   get other(): Take['kind'] | null {
@@ -117,6 +140,31 @@ export class Game {
     this.onchange()
   }
 
+  /** Takes hold of time after a throw has landed. */
+  hold(): boolean {
+    if (this.state.is !== 'landed') return false
+    const { round, take } = this.state
+    this.state = { is: 'scrubbing', round, take, frame: take.end }
+    this.onchange()
+    return true
+  }
+  /** Moves to a part of the throw: 0 is the start, 1 the end. Blocks that land on the way can be heard. */
+  scrub(part: number) {
+    const s = this.state
+    if (s.is !== 'scrubbing') return
+    const before = Math.floor(s.frame)
+    s.frame = Math.max(0, Math.min(1, part)) * s.take.end
+    const at = Math.floor(s.frame)
+    if (at !== before && s.take.knocks[at * 2]) this.onknock(1, s.take.knocks[at * 2 + 1] / s.take.knocks[at * 2], at / s.take.end)
+  }
+  /** Lets go of time: the throw runs on from here. */
+  release() {
+    if (this.state.is !== 'scrubbing') return
+    const { round, take, frame } = this.state
+    this.state = { is: 'falling', round, kind: take.kind, take, frame, replay: true }
+    this.onchange()
+  }
+
   aimAt(p: Point) {
     this.aim = p
     this.onchange()
@@ -132,15 +180,16 @@ export class Game {
     }
     if (s.is !== 'falling') return false
     const before = Math.floor(s.frame)
-    s.frame += (ms / 1000) * 60
+    s.frame += (ms / 1000) * 60 * this.pace(s.frame)
     if (!s.take) s.frame = Math.min(s.frame, WAIT)
     const last = s.take?.end ?? FRAMES
     for (let f = before + 1; f <= Math.min(last, Math.floor(s.frame)); f++) {
       if (f === HIT) this.onhit()
-      if (s.take?.knocks[f * 2]) this.onknock(s.take.knocks[f * 2], s.take.knocks[f * 2 + 1])
+      if (s.take?.knocks[f * 2]) this.onknock(s.take.knocks[f * 2], s.take.knocks[f * 2 + 1], f / last)
     }
     if (s.take && s.frame >= last) {
       this.state = { is: 'landed', round: s.round, take: s.take }
+      if (s.take.kind === 'rigged' && !s.replay && !this.waiting) this.onland(s.round.name, s.round.to)
       this.throwWaiting()
       this.onchange()
     }
@@ -149,16 +198,18 @@ export class Game {
 
   picture(): Picture {
     const s = this.state
-    if (s.is === 'still') return { blocks: { is: 'lying', list: s.blocks }, ball: null, from: s.size, to: s.size, glide: 1, shake: 0 }
+    if (s.is === 'still') return { blocks: { is: 'lying', list: s.blocks }, ball: null, hit: null, frame: 0, from: s.size, to: s.size, glide: 1, shake: 0 }
     const { hit, from, to, before } = s.round
     const smooth = (u: number) => u * u * (3 - 2 * u)
     const end = s.take?.end ?? FRAMES
-    const frame = s.is === 'falling' ? s.frame : s.is === 'landed' ? end : end * (1 - smooth(s.part))
+    const frame = s.is === 'falling' || s.is === 'scrubbing' ? s.frame : s.is === 'landed' ? end : end * (1 - smooth(s.part))
     const y = ballY(frame)
     const after = frame - HIT
     return {
       blocks: s.take ? { is: 'moving', take: s.take, frame: Math.min(frame, end) } : { is: 'lying', list: before },
       ball: s.is !== 'landed' && y < 100 ? { ...hit, y } : null,
+      hit,
+      frame,
       from,
       to,
       glide: smooth(Math.min(1, frame / ARRIVED)),
@@ -180,13 +231,13 @@ export class Game {
 
   private drop(name: string) {
     const { blocks, size: from } = this.start()
-    const { spots, size: to } = this.help.letters(name)
+    const { spots, size: to, own } = this.help.letters(name)
     const hit = this.aim ? gapNear(this.aim, blocks, to) : choosePlace(blocks, to, this.help.random)
     this.aim = null
     const round: Round = { name, before: blocks, from, to, hit, rigged: null }
     const falling: State = { is: 'falling', round, kind: 'rigged', take: null, frame: 0 }
     this.state = falling
-    this.expect(falling, this.help.plan({ blocks, spots, sides: sidesFor(this.paint, spots), hit, view: this.help.view(to), seed: this.seed() }))
+    this.expect(falling, this.help.plan({ blocks, spots, sides: sidesFor(this.paint, spots, own), hit, view: this.help.view(to), seed: this.seed() }))
   }
 
   private expect(falling: State & { is: 'falling' }, result: Promise<Throw>) {
@@ -226,14 +277,18 @@ export class Game {
 }
 
 /** The last frame in which anything moves, and how hard blocks land in each frame (for the sound). */
-function movement({ info, frames }: Throw): { end: number; knocks: Float32Array } {
+function movement({ info, frames }: Throw): Omit<Take, 'kind' | 'result'> {
+  const starts = new Uint16Array(info.length).fill(FRAMES)
   const knocks = new Float32Array(FRAMES * 2)
   let end = HIT
   for (let i = 0; i < info.length; i++) {
     for (let f = 1; f < FRAMES - 1; f++) {
       const k = (i * FRAMES + f) * STRIDE
       const [x, y, z] = [frames[k], frames[k + 1], frames[k + 2]]
-      if (f > end && Math.abs(x - frames[k - 7]) + Math.abs(y - frames[k - 6]) + Math.abs(z - frames[k - 5]) > 0.0015) end = f
+      if ((f > end || starts[i] === FRAMES) && Math.abs(x - frames[k - 7]) + Math.abs(y - frames[k - 6]) + Math.abs(z - frames[k - 5]) > 0.0015) {
+        end = Math.max(end, f)
+        starts[i] = Math.min(starts[i], f - 1)
+      }
       const push = (frames[k + 8] - 2 * y + frames[k - 6]) * 60
       if (push > 3 && f > HIT + 8) {
         knocks[f * 2]++
@@ -241,7 +296,7 @@ function movement({ info, frames }: Throw): { end: number; knocks: Float32Array 
       }
     }
   }
-  return { end: Math.min(FRAMES - 1, end + 8), knocks }
+  return { end: Math.min(FRAMES - 1, end + 8), knocks, starts }
 }
 
 /** The blocks that are in the picture after a throw. */

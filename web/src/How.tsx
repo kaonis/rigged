@@ -41,7 +41,7 @@ export function How({ open, onclose, counts, onhonest }: Props) {
         <h3>The trick</h3>
         <p>
           When you press Smash, the page takes about half a second to pick a recording for every block, so that together they land as your name. It may turn a recording, mirror it and choose
-          when and where it starts. It never bends one, changes its speed or steers a block. Blocks only touch if they were recorded touching.
+          when and where it starts. It never bends one or steers a block, and slow motion slows everything at once. Blocks only touch if they were recorded touching.
         </p>
         <p>
           The colour is rigged too. All blocks are painted alike, with a different colour on each side. The page only picks recordings that roll a block onto the side you asked for. Without
@@ -50,6 +50,7 @@ export function How({ open, onclose, counts, onhonest }: Props) {
 
         <h3>What you may have missed</h3>
         <p>Some blocks fly in from outside the picture and others leave it. The ball doesn’t push them. It sets them off, and they stay clear of it.</p>
+        <p>Drag across the table after a throw to turn back time and look closer. Hearts and stars work too: type ❤️ or ⭐.</p>
         {counts && (
           <p>
             In the throw on your table, {blocks(counts.hop)} hopped over from the last name, {counts.in} flew in alone, {counts.crash} crashed into each other on the way in, and {counts.out}{' '}

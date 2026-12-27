@@ -14,14 +14,18 @@ function plain(words: Word[], material: Material): string {
   return parts.join('/')
 }
 
+/** Text as base64 that can stand in a link. */
+export const pack = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+/** Throws if it is not complete. */
+export const unpack = (code: string) => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))
+
 /**
  * The part after # is never sent to a server. One name can be read in the link. Several are written in base64,
  * so that the link doesn't give the message away before the first smash. It hides them from a glance, no more.
  */
 export function linkFor(words: Word[], material: Material): string {
   if (words.length === 1) return '#' + encodeURIComponent(plain(words, material))
-  const bytes = new TextEncoder().encode(plain(words, material))
-  return '#=' + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return '#=' + pack(plain(words, material))
 }
 
 export type Read = { ok: true; words: Word[]; material: Material } | { ok: false; why: string }
@@ -32,8 +36,7 @@ export function wordsFrom(hash: string): Read | null {
   if (text === null) return null
   if (text.startsWith('=')) {
     try {
-      const bytes = Uint8Array.from(atob(text.slice(1).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
-      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      text = unpack(text.slice(1))
     } catch {
       return { ok: false, why: 'Part of this link is missing. Ask for it again, or type a name.' }
     }

@@ -1,7 +1,7 @@
 /** What can be spelled with blocks. */
 
 export const LONGEST = 18
-const FINE = /^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF\u0386\u0388-\u03CE0-9 _.\-']$/u
+const FINE = /^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF\u0386\u0388-\u03CE0-9 _.\-'♥★]$/u
 
 /**
  * Greek capitals lose their accents (Δημήτρης is ΔΗΜΗΤΡΗΣ), Latin ones keep them (José is JOSÉ). Firefox doesn't
@@ -16,14 +16,17 @@ const capitalsOf = (text: string) =>
     .normalize('NFC')
     .toUpperCase()
 
+/** People type hearts and stars as emoji. */
+const signsOf = (text: string) => text.replace(/[❤♡🩷🧡💛💚💙🩵💜🖤🤍🤎💖💗💓💕💞💘💝]\uFE0F?|♥\uFE0F/gu, '♥').replace(/[⭐☆🌟]\uFE0F?|★\uFE0F/gu, '★')
+
 export type Name = { ok: true; name: string } | { ok: false; why: string }
 
 export function readName(text: string): Name {
-  const tidy = text.normalize('NFC').replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim()
+  const tidy = signsOf(text).normalize('NFC').replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim()
   if (!tidy) return { ok: false, why: 'Type a name first.' }
   const letters = [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(tidy)].map((s) => s.segment)
   const odd = letters.find((l) => !FINE.test(l))
-  if (odd) return { ok: false, why: `The blocks can't spell “${odd}” yet. Latin and Greek letters, numbers and _ . - ' work.` }
+  if (odd) return { ok: false, why: `The blocks can't spell “${odd}” yet. Latin and Greek letters, numbers, ♥ ★ and _ . - ' work.` }
   const capitals = capitalsOf(letters.join(''))
   return { ok: true, name: [...capitals].slice(0, LONGEST).join('').trim() }
 }

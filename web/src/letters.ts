@@ -2,13 +2,21 @@
 import type { Spot } from './engine/rust.ts'
 
 export type Size = { w: number; z: number }
-export type Letters = { spots: Spot[]; size: Size }
+/** `own` is the side a block should show if it belongs to a heart or a star. */
+export type Letters = { spots: Spot[]; size: Size; own?: (number | null)[] }
 
 /** Pixels per block, distance between blocks along a stroke, and the closest two blocks may lie. */
 const PX = 8
 const GAP = 1.6
 const CLOSEST = 1.47
 const FONT = '300 100px "Commissioner Variable"'
+
+/** Signs the font doesn't have: the outline, 100 wide and high, and its colour (a side of a block). */
+const SIGNS: Record<string, { path: string; side: number }> = {
+  '♥': { path: 'M50 96 C38 82 5 62 5 33 C5 15 17 5 29 5 C40 5 47 13 50 23 C53 13 60 5 71 5 C83 5 95 15 95 33 C95 62 62 82 50 96Z', side: 1 },
+  '★': { path: 'M50 3 L62 38 L99 38 L69 60 L80 96 L50 74 L20 96 L31 60 L1 38 L38 38Z', side: 3 },
+}
+const SIGN = 88
 
 /** Letters outside the basic alphabets are in files of their own, fetched only when a name needs them. */
 export const loadFont = (text: string) => document.fonts.load(FONT, text)
@@ -42,7 +50,9 @@ export function rowsOf(name: string, most: number): string[] {
 }
 
 /** A drawn name whose blocks still have to be placed. */
-export type Sketch = { picture: Ink; size: Size }
+export type Sketch = { picture: Ink; size: Size; signs: Sign[] }
+/** Where a heart or a star is, in blocks from the middle. */
+type Sign = { from: number; to: number; top: number; bottom: number; side: number }
 
 /** The quick part, which needs the page's font. `aspect` is width / height of the picture. Tall screens get up to three rows. */
 export function sketch(name: string, aspect: number): Sketch {
@@ -51,19 +61,23 @@ export function sketch(name: string, aspect: number): Sketch {
   const width = Math.max(48, Math.min(96, Math.max(...rows.map((r) => [...r].length)) * 9))
   const [rowHeight, between] = [many ? 15 : 17, 5]
   const height = rowHeight * rows.length + between * (rows.length - 1)
-  const picture = draw(rows, width, rowHeight, between, Math.round(width * PX) + 24, Math.round((height + 4) * PX))
-  return { picture, size: { w: width, z: Math.max(24, height) } }
+  const { signs, ...picture } = draw(rows, width, rowHeight, between, Math.round(width * PX) + 24, Math.round((height + 4) * PX))
+  return { picture, signs, size: { w: width, z: Math.max(24, height) } }
 }
 
 /** The slow part: up to a quarter of a second on a phone. It can run in a worker. */
-export const finish = ({ picture, size }: Sketch): Letters => ({ spots: spread(picture, thin(picture)), size })
+export function finish({ picture, size, signs }: Sketch): Letters {
+  const spots = spread(picture, thin(picture))
+  if (!signs.length) return { spots, size }
+  return { spots, size, own: spots.map(([x, z]) => signs.find((s) => x > s.from && x < s.to && z > s.top && z < s.bottom)?.side ?? null) }
+}
 
 export const lettersFor = (name: string, aspect: number) => finish(sketch(name, aspect))
 
 /** A black and white picture: `ink` is 1 where a stroke is. */
 export type Ink = { ink: Uint8Array<ArrayBuffer>; w: number; h: number }
 
-function draw(rows: string[], width: number, rowHeight: number, between: number, w: number, h: number): Ink {
+function draw(rows: string[], width: number, rowHeight: number, between: number, w: number, h: number): Ink & { signs: Sign[] } {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
@@ -74,7 +88,7 @@ function draw(rows: string[], width: number, rowHeight: number, between: number,
   c.font = FONT
   const space = 16
   const lines = rows.map((row) => {
-    const letters = [...row].map((text) => ({ text, size: c.measureText(text) }))
+    const letters = [...row].map((text) => ({ text, size: SIGNS[text] ? { width: SIGN, actualBoundingBoxAscent: 0, actualBoundingBoxDescent: 0 } : c.measureText(text) }))
     return { letters, width: letters.reduce((sum, l) => sum + l.size.width + space, -space) }
   })
   const sizes = lines.flatMap((l) => l.letters.map((x) => x.size))
@@ -85,18 +99,34 @@ function draw(rows: string[], width: number, rowHeight: number, between: number,
   const sy = Math.min(tall, sx * 1.7)
   const step = (up + down) * sy + between * PX
   const top = h / 2 - (step * rows.length - between * PX) / 2
+  const signs: Sign[] = []
   lines.forEach((line, i) => {
-    c.setTransform(sx, 0, 0, sy, w / 2 - (line.width * sx) / 2, top + i * step + up * sy)
+    const [left, base] = [w / 2 - (line.width * sx) / 2, top + i * step + up * sy]
+    c.setTransform(sx, 0, 0, sy, left, base)
     c.lineWidth = 3 / sx
     let x = 0
     for (const l of line.letters) {
-      c.fillText(l.text, x, 0)
-      c.strokeText(l.text, x, 0)
+      const sign = SIGNS[l.text]
+      if (sign) {
+        // As wide as it is high, in the middle of the row.
+        const wide = Math.min(SIGN * sx, up * sy)
+        const [a, b] = [left + (x + SIGN / 2) * sx - wide / 2, base - (up * sy) / 2 - wide / 2]
+        c.save()
+        c.setTransform(wide / 100, 0, 0, wide / 100, a, b)
+        c.lineWidth = 700 / wide
+        c.stroke(new Path2D(sign.path))
+        c.restore()
+        const [far, blocks] = [PX, (v: number, all: number) => (v - all / 2) / PX]
+        signs.push({ from: blocks(a - far, w), to: blocks(a + wide + far, w), top: blocks(b - far, h), bottom: blocks(b + wide + far, h), side: sign.side })
+      } else {
+        c.fillText(l.text, x, 0)
+        c.strokeText(l.text, x, 0)
+      }
       x += l.size.width + space
     }
   })
   const { data } = c.getImageData(0, 0, w, h)
-  return { ink: Uint8Array.from({ length: w * h }, (_, i) => (data[i * 4] > 110 ? 1 : 0)), w, h }
+  return { ink: Uint8Array.from({ length: w * h }, (_, i) => (data[i * 4] > 110 ? 1 : 0)), w, h, signs }
 }
 
 /** Zhang and Suen's thinning (1984): peels the strokes until only centre lines are left. Returns what is left. */
