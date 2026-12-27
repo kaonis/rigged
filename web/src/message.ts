@@ -54,15 +54,25 @@ export function wordsFrom(hash: string): Read | null {
   return words.length ? { ok: true, words, material } : null
 }
 
-/** The message in one short line. A long one keeps its end. */
-export function lineOf(words: Word[], room = 36): string {
-  const names = words.map((w) => w.name)
-  let line = names.pop() ?? ''
-  while (names.length) {
-    const longer = `${names.at(-1)} / ${line}`
-    if (longer.length > room) return `… / ${line}`
-    line = longer
-    names.pop()
-  }
-  return line
+/** A message while it is being written: a line for each smash. */
+export type Draft = { lines: Word[]; material: Material }
+export const EMPTY: Word = { name: '', paint: 'rainbow' }
+
+/** Empty lines don't count. `odd` has the numbers of the lines that can't be spelled. */
+export function wordsOf({ lines }: Draft): { words: Word[]; odd: number[] } {
+  const words: Word[] = []
+  const odd: number[] = []
+  lines.forEach(({ name, paint }, i) => {
+    if (!name.trim()) return
+    const read = readName(name)
+    if (read.ok) words.push({ name: read.name, paint })
+    else odd.push(i)
+  })
+  return { words, odd }
+}
+
+/** Puts a heart after a line, or takes it away. */
+export function hearted(name: string): string {
+  const bare = name.replace(/\s*(♥|❤️?)\s*$/u, '')
+  return bare === name ? `${name.trim()} ♥`.trim() : bare
 }

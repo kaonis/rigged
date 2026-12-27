@@ -16,7 +16,7 @@ async function play(size, name, words) {
   const [width, height] = size.split('x').map(Number), p = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
   const say = (what, ok, more = '') => console.log(ok ? 'ok  ' : 'FAIL', engine, size, name, what, more)
   p.on('pageerror', (e) => console.log('PAGE ERROR', e)); await p.goto(link(words)); await p.waitForSelector('canvas')
-  for (let left = words.length - 1; left >= 0; left--) { await p.click('form .smash'); await p.waitForSelector(left ? `text=${left} more to go.` : 'text=no cheating', { timeout: 25000 }) }
+  for (let left = words.length - 1; left >= 0; left--) { await p.click('form .smash'); await p.waitForSelector(left ? left === 1 ? 'text=Έχει άλλο ένα.' : `text=Έχει άλλα ${left}.` : '.row .smash', { timeout: 25000 }) }
   const most = height <= 480 ? 1 : 2, r = await read(p)
   say(`at most ${most} lines, nothing split or cut off`, r.lines <= most && !r.split && r.inside, JSON.stringify(r))
   if (words === wish) say('is all there', r.shown === words.length && !r.cut)
