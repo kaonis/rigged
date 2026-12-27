@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest'
-import { FRAMES, HIT, STRIDE, type Request, type Throw } from '../src/engine/rust.ts'
+import { FRAMES, HIT, STRIDE, times, type Block, type Request, type Throw } from '../src/engine/rust.ts'
 import { Game } from '../src/stage/game.ts'
+import type { Saved } from '../src/stage/saved.ts'
 
 /** A pretend throw: every block slides to a spot at frame 100. */
 function slide({ blocks, spots }: Request, kind: 'hop' | 'free' = 'hop'): Throw {
@@ -109,4 +110,141 @@ test('if the physics fails, the table stays as it was and the page hears about i
   await run(() => problem.mock.calls.length > 0)
   expect(game.busy).toBe(false)
   expect(game.picture().blocks.is).toBe('lying')
+})
+
+/** Where every block is drawn now: place and side. */
+function drawn(game: Game) {
+  const { blocks } = game.picture()
+  if (blocks.is === 'lying') return blocks.list.map(({ x, z, q }) => [x, z, ...q])
+  const { take, frame } = blocks
+  return take.result.info.map(({ turn }, i) => {
+    const k = (i * FRAMES + Math.floor(frame)) * STRIDE
+    const f = take.result.frames
+    return [f[k], f[k + 2], ...times([f[k + 3], f[k + 4], f[k + 5], f[k + 6]], turn)]
+  })
+}
+const near = (a: number[][], b: number[][]) => {
+  expect(a.length).toBe(b.length)
+  a.forEach((block, i) => block.forEach((v, j) => expect(Math.abs(v - b[i][j])).toBeLessThan(1e-6)))
+}
+
+function saved(name: string, before: Block[], kind: Saved['kind'] = 'rigged'): Saved {
+  const size = { w: 48, z: 24 }
+  const result = slide({ blocks: before, spots: kind === 'rigged' ? before.map((_, i): [number, number] => [i * 3, 1]) : [], sides: [], hit: { x: 0, z: 0 }, view: [], seed: 1 }, kind === 'rigged' ? 'hop' : 'free')
+  return { name, before, from: size, to: size, hit: { x: 0, z: 0 }, kind, result }
+}
+const lying: Block[] = [-6, 0, 6].map((x) => ({ x, z: 2, q: [0, 0, 0, 1] }))
+
+test('a saved throw starts from its own blocks and asks for nothing', async () => {
+  const letters = vi.fn()
+  const plan = vi.fn()
+  const honest = vi.fn()
+  const opening = saved('HARRY KAONIS', lying)
+  const game = new Game({ letters, plan, honest, view: () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], random: () => 0.4 }, opening)
+  near(drawn(game), lying.map(({ x, z, q }) => [x, z, ...q]))
+  game.play(opening)
+  for (let i = 0; i < 2000 && !game.landed; i++) game.tick(16)
+  expect(game.landed).toBe('HARRY KAONIS')
+  const fall = saved('', lying.map((b, i) => ({ ...b, x: i * 3, z: 1 })), 'honest')
+  const before = drawn(game)
+  game.fall(fall)
+  near(drawn(game), before)
+  for (let i = 0; i < 2000 && !game.fallen; i++) game.tick(16)
+  expect(game.fallen).toBe(true)
+  for (const never of [letters, plan, honest]) expect(never).not.toHaveBeenCalled()
+})
+
+async function fallen(name = 'MARIA') {
+  const it = setup()
+  it.game.throwName(name)
+  await it.run(() => it.game.landed === name)
+  const stood = drawn(it.game)
+  it.game.fall()
+  await it.run(() => it.game.picture().blocks.is === 'moving')
+  return { ...it, stood }
+}
+
+test('a name falls from exactly where it stands', async () => {
+  const { game, run, stood } = await fallen()
+  near(drawn(game), stood)
+  expect(game.fallen).toBe(false)
+  await run(() => game.fallen)
+  expect(game.landed).toBeNull()
+})
+
+test('rising brings the name back, and it can be held again', async () => {
+  const { game, run, stood } = await fallen()
+  await run(() => game.fallen)
+  const landed = vi.fn()
+  game.onland = landed
+  game.rise()
+  expect(game.fallen).toBe(false)
+  await run(() => game.landed === 'MARIA')
+  near(drawn(game), stood)
+  expect(landed).not.toHaveBeenCalled()
+  expect(game.hold()).toBe(true)
+  game.scrub(0.2)
+  game.release()
+  await run(() => game.landed === 'MARIA')
+})
+
+test('rising during the fall waits for its end, and falling during a throw waits for the landing', async () => {
+  const { game, run } = await fallen()
+  game.rise()
+  game.tick(16)
+  expect(game.picture().shake).toBe(0)
+  expect(game.busy).toBe(true)
+  await run(() => game.landed === 'MARIA')
+  game.throwName('ZOE')
+  game.fall()
+  expect(game.fallen).toBe(false)
+  await run(() => game.fallen)
+  game.rise()
+  await run(() => game.landed === 'ZOE')
+})
+
+test('a fall that is taken back before it began never happens', async () => {
+  const { game, run } = setup()
+  game.throwName('MARIA')
+  game.fall()
+  game.rise()
+  await run(() => game.landed === 'MARIA')
+  game.tick(16)
+  expect(game.landed).toBe('MARIA')
+})
+
+test('a fall can be held and let go, and still be taken back', async () => {
+  const { game, run } = await fallen()
+  await run(() => game.fallen)
+  expect(game.hold()).toBe(true)
+  game.scrub(0.5)
+  game.release()
+  await run(() => game.fallen)
+  game.rise()
+  await run(() => game.landed === 'MARIA')
+})
+
+test('a new name after a fall rewinds first, and is thrown at the name that stood there', async () => {
+  const { game, asked, run, stood } = await fallen()
+  await run(() => game.fallen)
+  game.throwName('ANNA')
+  expect(asked).toHaveBeenCalledTimes(1)
+  await run(() => game.landed === 'ANNA')
+  near(asked.mock.calls[1][0].blocks.map(({ x, z, q }) => [x, z, ...q]), stood)
+  expect(game.fallen).toBe(false)
+})
+
+test('if a fall cannot be worked out, the name keeps standing', async () => {
+  const letters = (name: string) => ({ spots: [...name].map((_, i): [number, number] => [i * 4 - 8, 1]), size: { w: 48, z: 24 } })
+  const game = new Game({ letters, view: () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], plan: async (r) => slide(r), honest: () => Promise.reject(new Error('no')), random: () => 0.4 }, 'HELLO')
+  const problem = vi.fn()
+  game.onproblem = problem
+  game.throwName('MARIA')
+  for (let i = 0; i < 2000 && !game.landed; i++) {
+    game.tick(16)
+    await Promise.resolve()
+  }
+  game.fall()
+  await vi.waitFor(() => expect(problem).toHaveBeenCalled())
+  expect(game.landed).toBe('MARIA')
 })

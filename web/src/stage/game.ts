@@ -3,12 +3,24 @@ import { FRAMES, HIT, KINDS, STRIDE, times, type Block, type Kind, type Point, t
 import type { Letters, Size } from '../letters.ts'
 import { sidesFor, type Paint } from '../paint.ts'
 import { ballY, choosePlace, gapNear } from './ball.ts'
+import type { Saved } from './saved.ts'
 
 /** One finished recording of a throw, with what is needed to show it. `starts` is the first frame in which a block moves. */
 export type Take = { kind: 'rigged' | 'honest'; result: Throw; end: number; knocks: Float32Array; starts: Uint16Array }
 
 /** One ball, dropped once. It can be shown rigged and honest, from the same start. */
-export type Round = { name: string; before: Block[]; from: Size; to: Size; hit: Point; rigged: Take | null }
+export type Round = {
+  name: string
+  before: Block[]
+  from: Size
+  to: Size
+  hit: Point
+  rigged: Take | null
+  /** It came from a file. */
+  saved?: boolean
+  /** This ball hit a name that stood. Here is what to go back to. */
+  stood?: { round: Round; take: Take }
+}
 
 type State =
   | { is: 'still'; blocks: Block[]; size: Size }
@@ -52,6 +64,8 @@ const REWIND_MS = 1100
 export class Game {
   private state: State
   private waiting: string | null = null
+  /** The name should fall as soon as it stands, or rise as soon as it has fallen. */
+  private wish: { fall: true; saved?: Saved } | { fall: false } | null = null
   private aim: Point | null = null
   /** What the next throw should look like from above. */
   paint: Paint = 'rainbow'
@@ -66,9 +80,9 @@ export class Game {
   pace = (_frame: number) => 1
 
   private help: Help
-  constructor(help: Help, first: string, tidy = false) {
+  constructor(help: Help, first: string | Saved, tidy = false) {
     this.help = help
-    this.state = this.lay(first, tidy)
+    this.state = typeof first === 'string' ? this.lay(first, tidy) : { is: 'still', blocks: first.before, size: first.from }
   }
 
   /** Puts a name on the table without a throw. Tidy ones show their colours, others lie any side up. */
@@ -86,7 +100,7 @@ export class Game {
 
   /** Starts afresh with this name on the table. */
   restart(name: string) {
-    this.waiting = this.aim = null
+    this.waiting = this.aim = this.wish = null
     this.state = this.lay(name, true)
     this.onchange()
   }
@@ -120,6 +134,10 @@ export class Game {
   }
 
   throwName(name: string) {
+    this.wish = null
+    this.go(name)
+  }
+  private go(name: string) {
     if (this.busy) this.waiting = name
     else if (this.state.is === 'landed' && this.state.take.kind === 'honest') this.rewind(() => this.drop(name))
     else this.drop(name)
@@ -128,7 +146,7 @@ export class Game {
 
   /** Shows the same throw again: honest if it was rigged, rigged if it was honest. */
   again() {
-    if (this.state.is !== 'landed') return
+    if (this.state.is !== 'landed' || this.state.round.stood) return
     const { round, take } = this.state
     if (take.kind === 'honest') {
       this.rewind(() => (this.state = { is: 'falling', round, kind: 'rigged', take: round.rigged, frame: 0 }))
@@ -137,6 +155,50 @@ export class Game {
       this.expect(falling, this.help.honest({ blocks: round.before, spots: [], sides: [], hit: round.hit, view: this.help.view(round.to), seed: this.seed() }))
       this.rewind(() => (this.state = falling))
     }
+    this.onchange()
+  }
+
+  /** Shows a saved throw. */
+  play(saved: Saved) {
+    const { name, before, from, to, hit, kind, result } = saved
+    const take: Take = { kind, result, ...movement(result) }
+    this.state = { is: 'falling', round: { name, before, from, to, hit, rigged: kind === 'rigged' ? take : null, saved: true }, kind, take, frame: 0 }
+    this.onchange()
+  }
+
+  /** Somebody hit the name that stands here, without any help. */
+  get fallen(): boolean {
+    return this.state.is === 'landed' && !!this.state.round.stood
+  }
+
+  /** Lets the ball hit the name where it stands. `saved` is that hit for the saved throw, so nothing needs to be worked out. */
+  fall(saved?: Saved) {
+    const s = this.state
+    if (s.is === 'falling' || s.is === 'scrubbing' ? s.round.stood : s.is === 'landed' && s.round.stood) this.wish = null
+    else if (s.is !== 'landed') this.wish = { fall: true, saved }
+    else {
+      const stood = { round: s.round, take: s.take }
+      if (s.round.saved && saved) {
+        this.play(saved)
+        if (this.state.is === 'falling') this.state.round.stood = stood
+        return
+      }
+      const { blocks, size } = this.start()
+      const round: Round = { name: '', before: blocks, from: size, to: size, hit: choosePlace(blocks, size, this.help.random), rigged: null, stood }
+      const falling: State = { is: 'falling', round, kind: 'honest', take: null, frame: 0 }
+      this.state = falling
+      this.expect(falling, this.help.honest({ blocks, spots: [], sides: [], hit: round.hit, view: this.help.view(size), seed: this.seed() }))
+    }
+    this.onchange()
+  }
+
+  /** Plays the fall backwards, until the name stands again. */
+  rise() {
+    const s = this.state
+    const stood = s.is === 'still' ? undefined : s.round.stood
+    if (!stood || s.is === 'rewinding') this.wish = null
+    else if (s.is !== 'landed') this.wish = { fall: false }
+    else this.rewind(() => (this.state = { is: 'landed', ...stood }))
     this.onchange()
   }
 
@@ -190,7 +252,7 @@ export class Game {
     if (s.take && s.frame >= last) {
       this.state = { is: 'landed', round: s.round, take: s.take }
       if (s.take.kind === 'rigged' && !s.replay && !this.waiting) this.onland(s.round.name, s.round.to)
-      this.throwWaiting()
+      if (!this.throwWaiting()) this.grant()
       this.onchange()
     }
     return true
@@ -249,8 +311,8 @@ export class Game {
         this.onchange()
       },
       (e) => {
-        this.waiting = null
-        this.state = { is: 'still', blocks: round.before, size: round.from }
+        this.waiting = this.wish = null
+        this.state = round.stood ? { is: 'landed', ...round.stood } : { is: 'still', blocks: round.before, size: round.from }
         this.onproblem(e)
         this.onchange()
       },
@@ -264,14 +326,26 @@ export class Game {
 
   private rewound(s: State & { is: 'rewinding' }) {
     this.state = { is: 'still', blocks: s.round.before, size: s.round.from }
-    if (!this.throwWaiting()) s.then()
+    if (!this.throwWaiting()) {
+      s.then()
+      this.grant()
+    }
     this.onchange()
+  }
+
+  /** Something has come to rest, so a wish can come true. */
+  private grant() {
+    const wish = this.wish
+    if (!wish || this.state.is !== 'landed') return
+    this.wish = null
+    if (wish.fall) this.fall(wish.saved)
+    else this.rise()
   }
 
   private throwWaiting(): boolean {
     const name = this.waiting
     this.waiting = null
-    if (name) this.throwName(name)
+    if (name) this.go(name)
     return !!name
   }
 }
