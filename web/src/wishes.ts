@@ -49,7 +49,7 @@ export const SAY = {
     open: () => 'Goodbye, 2026. Tap anywhere to smash it.',
     smash: () => ['Smash 2026', 'Smash again', 'One last smash'],
     more: () => ['Hello, 2027. There’s more.', 'One more, and it’s for you.'],
-    end: () => '2027 is rigged. In your favour.',
+    end: (work: boolean) => (work ? 'I hope everything falls into place for you in 2027.' : 'Hope 2027 falls into place just like that.'),
     again: 'Play again',
     send: () => 'Send one to someone',
     sound: 'Sound',
@@ -79,7 +79,7 @@ export const SAY = {
     open: (work: boolean) => (work ? 'Αντίο, 2026. Πατήστε όπου θέλετε για να το σπάσετε.' : 'Αντίο, 2026. Πάτα όπου θέλεις για να το σπάσεις.'),
     smash: (work: boolean) => [work ? 'Σπάστε το 2026' : 'Σπάσε το 2026', 'Κι άλλο!', 'Ένα τελευταίο'],
     more: (work: boolean) => ['Καλώς το 2027! Έχει κι άλλο.', work ? 'Ένα ακόμα, για εσάς.' : 'Ένα ακόμα, για σένα.'],
-    end: (work: boolean) => `Το 2027 είναι στημένο. Υπέρ ${work ? 'σας' : 'σου'}.`,
+    end: (work: boolean) => `Έτσι να ${work ? 'σας' : 'σου'} πάνε όλα το 2027!`,
     again: 'Ξανά',
     send: (work: boolean) => (work ? 'Στείλτε κι εσείς μια ευχή' : 'Στείλε κι εσύ μια ευχή'),
     sound: 'Ήχος',
@@ -109,9 +109,9 @@ export const SAY = {
 export function textFor({ name, tone }: Card, lang: Lang, link: string): string {
   const who = tidy(name, LONGEST_NAME)
   if (lang === 'el') {
-    if (tone === 'close') return `Καλή χρονιά${who && `, ${who}`}! ❤️ Σου έχω κάτι μικρό. Άνοιξέ το με ήχο:\n${link}`
-    return `Γεια σας${who && `, ${who}`}. Καλή χρονιά, με υγεία και ό,τι καλύτερο για το 2027. Μια μικρή ευχή, καλύτερα με ήχο:\n${link}`
+    if (tone === 'close') return `Καλή χρονιά${who && `, ${who}`}! ❤️ Σου έφτιαξα κάτι να σπάσεις για γούρι. Βάλε ήχο:\n${link}`
+    return `Καλή χρονιά${who && `, ${who}`}, με υγεία! Αντί για κάρτα, σας στέλνω το 2026 να το σπάσετε για γούρι. Καλύτερα με ήχο:\n${link}`
   }
-  if (tone === 'close') return `Happy New Year${who && `, ${who}`}! ❤️ I’ve got a little something for you. Best with sound:\n${link}`
-  return `Hello${who && ` ${who}`}, happy New Year! I wish you a great 2027. Here’s a small greeting, best with sound:\n${link}`
+  if (tone === 'close') return `Happy New Year${who && `, ${who}`}! ❤️ I made this for you. It’s more fun with the sound on:\n${link}`
+  return `Happy New Year${who && `, ${who}`}! I made you a card you’re supposed to break. Best with the sound on:\n${link}`
 }
