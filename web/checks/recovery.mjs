@@ -31,6 +31,23 @@ async function outsideRelease() {
   await status.filter({ hasText: 'ring' }).waitFor()
 }
 
+async function sharedNames() {
+  const name = page.getByRole('textbox')
+  const before = page.url()
+  await name.fill('ǰ')
+  await page.locator('.desk .smash').click()
+  await status.filter({ hasText: 'ǰ' }).waitFor()
+  assert.equal(page.url(), before)
+  await name.clear()
+  await name.fill('Μάιος')
+  assert.equal(await name.inputValue(), 'Μάιος')
+  await page.locator('.desk .smash').click()
+  assert.equal(decodeURIComponent(new URL(page.url()).hash), '#ΜΑΪΟΣ')
+  await page.reload()
+  await page.getByRole('button', { name: /no cheating/i }).waitFor()
+  assert.equal(decodeURIComponent(new URL(page.url()).hash), '#ΜΑΪΟΣ')
+}
+
 async function delayedGreeting() {
   let resume
   const gate = new Promise((resolve) => (resume = resolve))
@@ -49,6 +66,7 @@ async function delayedGreeting() {
   resume()
   await (await loaded).finished()
   await page.waitForFunction(() => window.physicsReady)
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   assert.equal(await smash.getAttribute('aria-disabled'), 'false')
   assert.equal(await hits(), 0)
   assert.equal(await page.evaluate(() => window.plans), 0)
@@ -77,8 +95,9 @@ try {
     }
   })
   await outsideRelease()
+  await sharedNames()
   await delayedGreeting()
-  console.log('Outside release and delayed greeting passed')
+  console.log('Outside release, shared links and delayed greeting passed')
 } finally {
   await browser.close()
 }
