@@ -23,6 +23,8 @@ Automatic tests hold the code to these.
 
 Several words can be sent in one link, and whoever opens it smashes them one by one. The link holds the words and colours after the `#` (`web/src/message.ts`), so they never reach a server.
 
+Visits are counted as anonymous daily totals, which visitors can turn off. [ANALYTICS.md](ANALYTICS.md) lists everything that is sent.
+
 The blocks can be wood or glass (`web/src/stage/looks.ts` and `knock.ts`). That changes the look and the sound. The recordings stay the same.
 
 After a throw you can drag across the table to turn back time. The page is light or dark, like the device, or as you choose.
@@ -58,6 +60,7 @@ node checks/maker.mjs webkit 390 760         # says who made it, clear of the bu
 node checks/materials.mjs firefox 800 600    # switches between wood and glass
 node checks/time.mjs                         # drags time, switches light and dark
 node checks/greeting.mjs webkit 390 760      # writes a New Year card and opens it
+node checks/visits.mjs webkit                # plays visits and reads what goes to the counter. Needs only the build
 node checks/throw.mjs webkit 390 844 Maria
 npm run build:embed && node checks/embed.mjs  # the small build, in web/dist-embed
 node record.mjs                              # records its two throws again

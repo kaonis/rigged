@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { follow, tally, trouble } from './count.ts'
 import { How } from './How.tsx'
 import { LANGS, preferred, remember, type Lang } from './lang.ts'
 import { loadFont } from './letters.ts'
@@ -87,7 +88,9 @@ export function App() {
   function smash(text: string, colour = paint) {
     const read = readName(text)
     setProblem(read.ok ? null : read)
-    if (read.ok) write({ name: read.name, paint: colour })
+    if (!read.ok) return read.is !== 'empty' && trouble('letters')
+    tally.smashed()
+    write({ name: read.name, paint: colour })
   }
 
   /** Someone opened a link with several words. They smash them one by one. */
@@ -105,6 +108,7 @@ export function App() {
     stage.current?.sound.wake()
     opening.current = true
     if (await toss(words[shown])) {
+      tally.smashed()
       change({ words, shown: shown + 1 })
       warm(words[shown + 1])
     }
@@ -118,11 +122,13 @@ export function App() {
     } catch (e) {
       console.error(e)
       setBlind(true)
+      trouble('no-3d')
       return
     }
-    s.onstatus = setStatus
+    s.onstatus = (status) => (setStatus(status), follow(status))
+    s.onland = () => tally.landed()
     s.wear(worn.current, isDark())
-    s.onscrub = () => setScrubbed(true)
+    s.onscrub = () => (setScrubbed(true), tally.use('time'))
     const open = () => {
       const read = wordsFrom(location.hash)
       if (!read) return
@@ -170,13 +176,14 @@ export function App() {
 
   /** Picking a colour throws the name again, so you see at once that it lands as asked. */
   function pick(next: Paint) {
+    tally.use('colour')
     setPaint(next)
     stage.current!.game.paint = next
     stage.current!.sound.wake()
     const text = input.current!.value.trim()
     const [word] = now.current.words
     if (text) smash(text, next)
-    else if (word) write({ ...word, paint: next })
+    else if (word) tally.smashed(), write({ ...word, paint: next })
   }
 
   function wear(next: Material) {
@@ -187,6 +194,7 @@ export function App() {
 
   /** The blocks on the table change at once. No new throw is needed. */
   function swap(next: Material) {
+    if (next !== material) tally.use(next)
     const { sound } = stage.current!
     sound.wake()
     wear(next)
@@ -202,6 +210,7 @@ export function App() {
   }
 
   function chooseLang(next: Lang) {
+    tally.use('language')
     speak(next)
     remember(next)
     setCopied(null)
@@ -227,7 +236,9 @@ export function App() {
   const { words, shown } = message
   const over = shown === words.length && !!status.landed
   useEffect(() => {
-    if (over) change({ ...now.current, shown: null })
+    if (!over) return
+    tally.step('finished')
+    change({ ...now.current, shown: null })
   }, [over])
   const receiving = shown !== null
   /** All of a message has been seen. Now it's their turn. */
@@ -249,6 +260,7 @@ export function App() {
   }, [lang])
 
   function again() {
+    if (status.other === 'honest') tally.use('honest')
     stage.current!.sound.wake()
     setCopied(null)
     stage.current!.game.again()
@@ -258,6 +270,7 @@ export function App() {
     // Browsers offer no clipboard on plain http addresses.
     const done = await (navigator.clipboard?.writeText(location.href) ?? Promise.reject()).then(() => true, () => false)
     setCopied(done ? 'yes' : 'no')
+    if (done) tally.made(now.current.words.length > 1 ? 'message-copied' : 'name-copied', location.hash)
   }
 
   function note(): ReactNode {
@@ -291,7 +304,7 @@ export function App() {
         onKeyUp={() => stage.current?.release()}
         onBlur={() => stage.current?.release()}
       />
-      <button className="corner left" type="button" aria-label={say.how} onClick={() => setExplaining(true)}>
+      <button className="corner left" type="button" aria-label={say.how} onClick={() => (setExplaining(true), tally.use('how'))}>
         <span>{say.how}</span>
         <b aria-hidden="true">?</b>
       </button>
@@ -303,12 +316,12 @@ export function App() {
             </button>
           ))}
         </div>
-        <button className="corner bare" type="button" aria-pressed={dark} aria-label={say.dark} onClick={() => chooseDark(!dark)}>
+        <button className="corner bare" type="button" aria-pressed={dark} aria-label={say.dark} onClick={() => (chooseDark(!dark), tally.use('theme'))}>
           <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {dark ? <path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z" /> : <path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM12 2.8v1M12 20.2v1M2.8 12h1M20.2 12h1M5.5 5.5l.7.7M17.8 17.8l.7.7M5.5 18.5l.7-.7M17.8 6.2l.7-.7" />}
           </svg>
         </button>
-        <SoundButton on={sound} label={say.sound} text={sound ? say.loud : say.quiet} onclick={() => (stage.current?.sound.set(!sound), setSound(!sound))} />
+        <SoundButton on={sound} label={say.sound} text={sound ? say.loud : say.quiet} onclick={() => (stage.current?.sound.set(!sound), setSound(!sound), sound && tally.use('quiet'))} />
         <button className="corner bare" type="button" lang={other} aria-label={LANGS[other]} onClick={() => chooseLang(other)}>
           {other === 'el' ? 'ΕΛ' : 'EN'}
         </button>
@@ -340,7 +353,7 @@ export function App() {
             <button type="button" className="smash" autoFocus onClick={() => meant() && make()}>
               {say.make}
             </button>
-            <button type="button" className="quiet" onClick={() => meant() && receive(words)}>
+            <button type="button" className="quiet" onClick={() => meant() && (tally.use('replay'), receive(words))}>
               {say.again}
             </button>
           </div>

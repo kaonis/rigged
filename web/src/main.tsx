@@ -2,6 +2,7 @@ import '@fontsource-variable/commissioner/wght.css'
 import './style.css'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
+import { arrive } from './count.ts'
 import { Greeting } from './Greeting.tsx'
 import { loadFont } from './letters.ts'
 import { paintPage } from './theme.ts'
@@ -16,6 +17,9 @@ if (location.protocol === 'http:' && location.hostname.endsWith('kaonis.com')) {
   await new Promise(() => {}) // this page is on its way out, so it shouldn't start
 }
 
+const lang = document.documentElement.lang === 'el' ? 'el' : 'en'
+arrive(greeting ? lang : null)
+
 // The letters on the table are drawn with this font, so it has to be here first.
 await Promise.allSettled([loadFont('A'), loadFont('Ω')])
-createRoot(document.getElementById('root')!).render(greeting ? <Greeting lang={document.documentElement.lang === 'el' ? 'el' : 'en'} /> : <App />)
+createRoot(document.getElementById('root')!).render(greeting ? <Greeting lang={lang} /> : <App />)

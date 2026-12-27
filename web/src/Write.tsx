@@ -1,6 +1,7 @@
 /** Writes a whole message, one line for each smash. It ends up in a link. Nothing is sent from here. */
 import { useEffect, useRef, useState } from 'react'
 import { Choice } from './Choice.tsx'
+import { by, tally } from './count.ts'
 import { LANGS, type Lang } from './lang.ts'
 import type { Material } from './material.ts'
 import { EMPTY, hearted, langOf, linkFor, MOST, wordsOf, type Draft, type Word } from './message.ts'
@@ -19,6 +20,7 @@ export function Write({ lang, draft, onchange, onclose }: { lang: Lang; draft: D
 
   useEffect(() => {
     dialog.current!.showModal()
+    tally.step('wrote')
     box(Math.max(0, lines.findIndex((l) => !l.name.trim())))?.focus()
   }, [])
   const box = (i: number) => list.current!.querySelectorAll('input')[i]
@@ -45,6 +47,7 @@ export function Write({ lang, draft, onchange, onclose }: { lang: Lang; draft: D
   async function copy() {
     const done = await (navigator.clipboard?.writeText(link!) ?? Promise.reject()).then(() => true, () => false)
     setCopied(done ? 'yes' : 'no')
+    if (done) tally.made('message-copied', link!)
   }
 
   return (
@@ -106,11 +109,11 @@ export function Write({ lang, draft, onchange, onclose }: { lang: Lang; draft: D
             {copied === 'yes' ? say.copied : say.copy}
           </button>
           {'share' in navigator && (
-            <button type="button" className="quiet" disabled={!ready} onClick={() => void navigator.share({ url: link }).catch(() => {})}>
+            <button type="button" className="quiet" disabled={!ready} onClick={() => void navigator.share({ url: link }).then(() => tally.made('message-shared', link!), () => {})}>
               {say.share}
             </button>
           )}
-          <a className="quiet" href={link} aria-disabled={!ready} target="_blank" rel="noopener">
+          <a className="quiet" href={link && by(link, 'look')} aria-disabled={!ready} target="_blank" rel="noopener">
             {say.look}
           </a>
         </div>

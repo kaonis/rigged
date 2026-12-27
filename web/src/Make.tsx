@@ -1,6 +1,8 @@
 /** Writes a greeting for somebody: a link and the text that goes with it. Nothing is sent from here. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Choice } from './Choice.tsx'
+import { Counted } from './Counted.tsx'
+import { by, tally } from './count.ts'
 import { LANGS, type Lang } from './lang.ts'
 import { readName } from './name.ts'
 import { cardLink, LONGEST_NAME, SAY, textFor, type Card } from './wishes.ts'
@@ -41,7 +43,8 @@ export function Make({ open, lang, polite, onclose }: { open: boolean; lang: Lan
 
   useEffect(() => {
     if (open && !dialog.current!.open) dialog.current!.showModal()
-    if (!open) dialog.current!.close()
+    if (open) tally.step('wrote')
+    else dialog.current!.close()
   }, [open])
 
   function change(next: Partial<Card>) {
@@ -62,6 +65,7 @@ export function Make({ open, lang, polite, onclose }: { open: boolean; lang: Lan
   async function copy() {
     const done = await (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => true, () => false)
     setCopied(done ? 'yes' : 'no')
+    if (done) tally.made('card-copied', text)
   }
 
   return (
@@ -85,16 +89,17 @@ export function Make({ open, lang, polite, onclose }: { open: boolean; lang: Lan
             {copied === 'yes' ? say.copied : say.copy}
           </button>
           {'share' in navigator && (
-            <button type="button" className="quiet" disabled={odd} onClick={() => void navigator.share({ text }).catch(() => {})}>
+            <button type="button" className="quiet" disabled={odd} onClick={() => void navigator.share({ text }).then(() => tally.made('card-shared', text), () => {})}>
               {say.share}
             </button>
           )}
-          <a className="quiet" href={link} target="_blank" rel="noopener">
+          <a className="quiet" href={by(link, 'look')} target="_blank" rel="noopener">
             {say.look(polite)}
           </a>
         </div>
         <p role="status">{copied === 'no' ? say.uncopied(polite) : ''}</p>
         <p>{say.private}</p>
+        <Counted lang={lang} polite={polite} />
       </article>
     </dialog>
   )
