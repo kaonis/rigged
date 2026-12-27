@@ -153,6 +153,34 @@ const tests = {
       }
     }
   },
+  async 'the page never stops to wait for the graphics card'() {
+    if (which !== 'chromium') return // only Chromium tells whether a program is ready
+    const before = (page) => page.addInitScript((n) => {
+      const G = WebGL2RenderingContext.prototype, { createShader, shaderSource, attachShader, getProgramInfoLog } = G, kinds = new WeakMap(), names = new WeakMap()
+      window.waited = []
+      G.createShader = function (kind) { const s = createShader.call(this, kind); kinds.set(s, kind); return s }
+      // Shaders nobody has seen before, as on a first visit. Otherwise the system still has them.
+      G.shaderSource = function (s, text) {
+        names.set(s, text.match(/SHADER_(?:TYPE|NAME) \w+/g)?.join(' '))
+        const end = text.lastIndexOf('}'), odd = kinds.get(s) === this.FRAGMENT_SHADER ? `if (gl_FragCoord.x < -${n}.5) discard;` : `if (gl_Position.x == ${n}.5) gl_Position.x = 0.0;`
+        return shaderSource.call(this, s, text.slice(0, end) + odd + text.slice(end))
+      }
+      G.attachShader = function (p, s) { names.set(p, names.get(s)); return attachShader.call(this, p, s) }
+      G.getProgramInfoLog = function (p) {
+        const ready = this.getExtension('KHR_parallel_shader_compile').COMPLETION_STATUS_KHR
+        if (!this.getProgramParameter(p, ready)) waited.push(names.get(p))
+        return getProgramInfoLog.call(this, p)
+      }
+    }, 1e4 + Math.floor(Math.random() * 1e6))
+    const { page, errors } = await open({ before })
+    await page.evaluate(() => rigged.ready)
+    await go(page, 'open')
+    await go(page, 'fall')
+    await page.evaluate(() => rigged.wear('glass', true))
+    await page.waitForTimeout(300)
+    assert.deepEqual(await page.evaluate(() => waited), [])
+    assert.deepEqual(errors, [])
+  },
   async 'the two throws are small'() {
     assert.ok(statSync('dist-embed/opening.throw').size <= 190 * 1024)
     assert.ok(statSync('dist-embed/fall.throw').size <= 135 * 1024)

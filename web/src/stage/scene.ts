@@ -12,6 +12,7 @@ import { Effects } from './effects.ts'
 import { ARRIVED, type Picture, type Take } from './game.ts'
 import { blockMaterials, lampSpot, lightPools, LOOKS, shine } from './looks.ts'
 import { dip } from './pace.ts'
+import { programs, roomLight } from './ready.ts'
 import { Tabletop } from './tabletop.ts'
 
 const MOST = 900
@@ -43,6 +44,9 @@ export class Scene {
   /** The picture has to be drawn again. */
   onwarm = () => {}
   private gone = false
+  /** Drawn for the first time. */
+  readonly ready: Promise<void> = Promise.resolve()
+  private awake = false
   private shining: { start: number; from: number; to: number } | null = null
   private ring: THREE.Mesh
   /** Full height divided by the height that is free for the name. */
@@ -61,7 +65,7 @@ export class Scene {
     r.toneMapping = THREE.NoToneMapping
     element.append(r.domElement)
 
-    this.scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture
+    if (!inPage) this.scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture
     const { sun, sky } = this
     sun.position.copy(LAMP)
     sun.castShadow = true
@@ -91,12 +95,26 @@ export class Scene {
     // Draw everything once now, so that the first throw doesn't have to wait for the graphics card.
     this.blocks.count = 1
     this.point(this.stand({ w: 48, z: 24 }))
-    r.render(this.scene, this.camera)
-    // The other material gets ready in the background, or the first switch would stop the picture for a moment.
     const sample = new THREE.InstancedMesh(this.blocks.geometry, this.materials.glass, 1).add(this.pools.clone())
     sample.receiveShadow = true
+    if (inPage) {
+      this.ready = this.prepare(sample)
+      return
+    }
+    r.render(this.scene, this.camera)
+    // The other material gets ready in the background, or the first switch would stop the picture for a moment.
     void r.compileAsync(sample, this.camera, this.scene).catch(() => {})
+    this.awake = true
     this.warm()
+  }
+
+  /** Inside another page nothing is drawn before all programs are ready, because that page would stand still too. */
+  private async prepare(sample: THREE.Object3D) {
+    this.scene.environment = await roomLight(this.renderer)
+    await programs(this.renderer, this.scene, this.camera, this.blocks.geometry, sample)
+    if (this.gone) return
+    this.awake = true
+    this.rehearse()
   }
 
   /** Changes what the blocks are made of, and the light with it. Works at any time, also during a throw. */
@@ -207,6 +225,7 @@ export class Scene {
 
   /** Returns whether something other than the throw still moves. */
   draw({ blocks, ball, hit, frame, from, to, glide, shake }: Picture, target: Point | null): boolean {
+    if (!this.awake) return true
     const now = performance.now() / 1000
     const pixel = this.renderer.getPixelRatio() * Math.min(1.4, this.element.clientHeight / 760)
     if (blocks.is === 'lying') {
@@ -286,15 +305,15 @@ export class Scene {
    * this one before it reaches the screen. Otherwise the first smash would stop for a moment on a slow phone.
    */
   private warm() {
-    const rehearse = () => {
-      if (this.gone) return
-      this.effects.group.traverse((o) => (o.visible = true))
-      this.ring.visible = true
-      this.aimLamp()
-      this.renderer.render(this.scene, this.camera)
-      this.onwarm()
-    }
-    void this.renderer.compileAsync(this.effects.group, this.camera, this.scene).then(rehearse, () => {})
+    void this.renderer.compileAsync(this.effects.group, this.camera, this.scene).then(() => this.rehearse(), () => {})
+  }
+  private rehearse() {
+    if (this.gone) return
+    this.effects.group.traverse((o) => (o.visible = true))
+    this.ring.visible = true
+    this.aimLamp()
+    this.renderer.render(this.scene, this.camera)
+    this.onwarm()
   }
 
   dispose() {

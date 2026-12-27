@@ -24,13 +24,14 @@ let down = false
 /** A name is on its way to the table: its engine or its letters are not here yet. */
 let coming = false
 
-const ready = fetchSaved('opening.throw').then((saved) => {
+const ready = fetchSaved('opening.throw').then(async (saved) => {
   opening = saved
   stage = new Stage(document.getElementById('table')!, document.createElement('div'), { first: saved, engine: 'later', inPage: true })
   stage.onscrub = () => rigged.onscrub()
   stage.hears = (what) => rigged.sound.allow(what)
   stage.onstatus = rest
   stage.onproblem = (e) => waiting.splice(0).forEach(({ no }) => no(e))
+  await stage.scene.ready
 })
 ready.catch(() => {}) // the page around decides what to do
 
