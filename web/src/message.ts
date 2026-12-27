@@ -1,4 +1,5 @@
 /** One or more words, each in its own colour, and how they travel in a link. */
+import { MATERIALS, type Material } from './material.ts'
 import { readName, textFromHash } from './name.ts'
 import { SIDES, type Paint } from './paint.ts'
 
@@ -6,20 +7,24 @@ export type Word = { name: string; paint: Paint }
 /** Words in one message. */
 export const MOST = 8
 
-/** HAPPY/BIRTHDAY~yellow/MARIA~pink. None of the names can contain a / or a ~. */
-const plain = (words: Word[]) => words.map((w) => (w.paint === 'rainbow' ? w.name : `${w.name}~${SIDES[w.paint].name.toLowerCase()}`)).join('/')
+/** HAPPY~glass/BIRTHDAY~yellow/MARIA~pink. The material is with the first word and counts for all. None of the names can contain a / or a ~. */
+function plain(words: Word[], material: Material): string {
+  const parts = words.map((w) => (w.paint === 'rainbow' ? w.name : `${w.name}~${SIDES[w.paint].name.toLowerCase()}`))
+  if (material !== 'wood') parts[0] += `~${material}`
+  return parts.join('/')
+}
 
 /**
  * The part after # is never sent to a server. One name can be read in the link. Several are written in base64,
  * so that the link doesn't give the message away before the first smash. It hides them from a glance, no more.
  */
-export function linkFor(words: Word[]): string {
-  if (words.length === 1) return '#' + encodeURIComponent(plain(words))
-  const bytes = new TextEncoder().encode(plain(words))
+export function linkFor(words: Word[], material: Material): string {
+  if (words.length === 1) return '#' + encodeURIComponent(plain(words, material))
+  const bytes = new TextEncoder().encode(plain(words, material))
   return '#=' + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-export type Read = { ok: true; words: Word[] } | { ok: false; why: string }
+export type Read = { ok: true; words: Word[]; material: Material } | { ok: false; why: string }
 
 /** `null` if the link has no words in it. */
 export function wordsFrom(hash: string): Read | null {
@@ -34,14 +39,16 @@ export function wordsFrom(hash: string): Read | null {
     }
   }
   const words: Word[] = []
+  let material: Material = 'wood'
   for (const part of text.split('/').filter((p) => p.trim()).slice(0, MOST)) {
-    const [name, colour] = part.split('~')
+    const [name, ...marks] = part.split('~')
     const read = readName(name)
     if (!read.ok) return read
-    const side = SIDES.findIndex((s) => s.name.toLowerCase() === colour)
+    const side = SIDES.findIndex((s) => marks.includes(s.name.toLowerCase()))
+    material = MATERIALS.find((m) => m !== 'wood' && marks.includes(m)) ?? material
     words.push({ name: read.name, paint: side < 0 ? 'rainbow' : side })
   }
-  return words.length ? { ok: true, words } : null
+  return words.length ? { ok: true, words, material } : null
 }
 
 /** The message in one short line. A long one keeps its end. */

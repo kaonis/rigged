@@ -8,19 +8,19 @@ const words = (hash: string) => {
 }
 
 test('one name can be read in its link, and old links still work', () => {
-  expect(linkFor([party[0]])).toBe('#HAPPY')
-  expect(linkFor([{ name: 'MARIA', paint: 0 }])).toBe('#MARIA~pink')
-  for (const w of [...party, { name: 'A B', paint: 5 }]) expect(words(linkFor([w]))).toEqual([w])
+  expect(linkFor([party[0]], 'wood')).toBe('#HAPPY')
+  expect(linkFor([{ name: 'MARIA', paint: 0 }], 'wood')).toBe('#MARIA~pink')
+  for (const w of [...party, { name: 'A B', paint: 5 }]) expect(words(linkFor([w], 'wood'))).toEqual([w])
   expect(words('#maria')).toEqual([{ name: 'MARIA', paint: 'rainbow' }])
 })
 
 test('a message survives the link without giving itself away', () => {
-  const link = linkFor(party)
+  const link = linkFor(party, 'wood')
   expect(words(link)).toEqual(party)
   expect(decodeURIComponent(link)).not.toMatch(/HAPPY|ΓΕΝΕΘΛΙΑ|BRIEN/)
   expect(link).toMatch(/^#=[\w-]+$/)
   const longest = Array.from({ length: MOST }, (): Word => ({ name: 'Ω'.repeat(18), paint: 4 }))
-  expect(words(linkFor(longest))).toEqual(longest)
+  expect(words(linkFor(longest, 'wood'))).toEqual(longest)
 })
 
 test('a message can also be written by hand', () => {
@@ -30,7 +30,7 @@ test('a message can also be written by hand', () => {
 })
 
 test('damaged links get a reason, and empty ones are no message', () => {
-  const link = linkFor(party)
+  const link = linkFor(party, 'wood')
   for (const bad of ['#=%%%', '#=a', '#=_____', link.slice(0, 12), '#%E0%A4%A', '#A/李']) {
     const r = wordsFrom(bad)
     expect(r && (r.ok || r.why), bad).toBeTruthy()
@@ -44,4 +44,20 @@ test('a long message is shortened from the front', () => {
   expect(lineOf(party.slice(0, 2))).toBe('HAPPY / ΓΕΝΕΘΛΙΑ')
   expect(lineOf([...party, ...party])).toBe("… / HAPPY / ΓΕΝΕΘΛΙΑ / O'BRIEN JOSÉ")
   expect(lineOf([])).toBe('')
+})
+
+test('the material is in the link, and old links are wood', () => {
+  const material = (hash: string) => {
+    const r = wordsFrom(hash)
+    return r?.ok ? r.material : null
+  }
+  expect(linkFor([party[0]], 'glass')).toBe('#HAPPY~glass')
+  expect(linkFor([{ name: 'MARIA', paint: 0 }], 'glass')).toBe('#MARIA~pink~glass')
+  for (const list of [[party[0]], [party[1]], party]) {
+    expect(wordsFrom(linkFor(list, 'glass'))).toEqual({ ok: true, words: list, material: 'glass' })
+    expect(wordsFrom(linkFor(list, 'wood'))).toEqual({ ok: true, words: list, material: 'wood' })
+  }
+  expect(material('#MARIA')).toBe('wood')
+  expect(material('#=SEFQUFkvQklSVEhEQVkvzpzOkc6hzpnOkX55ZWxsb3c')).toBe('wood')
+  expect(material('#MARIA~marble')).toBe('wood')
 })

@@ -1,5 +1,6 @@
 /** Puts the game, the drawing, the sound and the Rust helpers together. React only listens. */
 import { Crew } from '../engine/crew.ts'
+import type { Material } from '../material.ts'
 import { Scribe } from '../scribe.ts'
 import { Game, type Take } from './game.ts'
 import { Scene } from './scene.ts'
@@ -80,6 +81,12 @@ export class Stage {
       this.dirty = false
     }
     requestAnimationFrame(loop)
+  }
+
+  wear(material: Material) {
+    this.scene.wear(material)
+    this.sound.wear(material)
+    this.dirty = true
   }
 
   /** Working out the letters takes a moment, so it starts while you type. */

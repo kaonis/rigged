@@ -45,7 +45,7 @@ export function How({ open, onclose, counts, onhonest }: Props) {
         </p>
         <p>
           The colour is rigged too. All blocks are painted alike, with a different colour on each side. The page only picks recordings that roll a block onto the side you asked for. Without
-          cheating, about one in six gets it right.
+          cheating, about one in six gets it right. Wood and glass share the same recordings. Only the look and the sound change.
         </p>
 
         <h3>What you may have missed</h3>

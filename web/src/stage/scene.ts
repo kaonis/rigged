@@ -4,22 +4,28 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { FRAMES, STRIDE, times, type Point } from '../engine/rust.ts'
 import type { Size } from '../letters.ts'
+import type { Material } from '../material.ts'
 import { SIDES } from '../paint.ts'
 import { BALL_R } from './ball.ts'
 import { ARRIVED, type Picture, type Take } from './game.ts'
+import { lightPools, looks } from './looks.ts'
 
-const TABLE = '#1a35a0'
 const MOST = 900
 /** The camera looks down at this angle: steep enough that the top of a block shows far more than its sides. */
 const TILT = (78 * Math.PI) / 180
-/** Pixels kept free above the name. */
-const TOP = 28
+/** Pixels kept free above the name. On a tall screen the name is as wide as the picture, so it has to stay below the buttons. */
+const top = (aspect: number) => (aspect < 0.8 ? 72 : 28)
 
 export class Scene {
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(26, 1, 10, 400)
+  private looks = looks()
   private blocks: THREE.InstancedMesh
+  private pools: THREE.InstancedMesh
+  private table: THREE.MeshPhysicalMaterial
+  private sun = new THREE.DirectionalLight()
+  private sky = new THREE.DirectionalLight()
   private ball = new THREE.Group()
   private ring: THREE.Mesh
   /** Full height divided by the height that is free for the name. */
@@ -38,10 +44,8 @@ export class Scene {
     r.toneMapping = THREE.NoToneMapping
     element.append(r.domElement)
 
-    this.scene.background = new THREE.Color(TABLE)
     this.scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture
-    this.scene.environmentIntensity = 0.3
-    const sun = new THREE.DirectionalLight('#fff0dc', 2.35)
+    const { sun, sky } = this
     sun.position.set(-34, 60, -26)
     sun.castShadow = true
     sun.shadow.mapSize.setScalar(small ? 2048 : 4096)
@@ -49,17 +53,17 @@ export class Scene {
     sun.shadow.bias = -0.0004
     sun.shadow.normalBias = 0.03
     sun.shadow.radius = 3
-    const sky = new THREE.DirectionalLight('#dff3ff', 0.5)
     sky.position.set(30, 40, 40)
     this.scene.add(sun, sky)
 
-    const table = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshPhysicalMaterial({ color: TABLE, roughness: 0.92, specularIntensity: 0.3 }))
+    const table = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), (this.table = new THREE.MeshPhysicalMaterial({ roughness: 0.92, specularIntensity: 0.3 })))
     table.rotation.x = -Math.PI / 2
     table.receiveShadow = true
-    this.blocks = new THREE.InstancedMesh(paintedBlock(), new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, specularIntensity: 0.3 }), MOST)
+    this.blocks = new THREE.InstancedMesh(paintedBlock(), this.looks.wood.block, MOST)
     this.blocks.castShadow = this.blocks.receiveShadow = true
     this.blocks.frustumCulled = false
     this.blocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    this.pools = lightPools(this.blocks.instanceMatrix, MOST)
 
     const iron = new THREE.MeshStandardMaterial({ color: '#23262b', metalness: 0.85, roughness: 0.38 })
     const round = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 64, 40), iron)
@@ -75,12 +79,31 @@ export class Scene {
 
     this.ring = new THREE.Mesh(new THREE.RingGeometry(BALL_R * 0.72, BALL_R * 0.86, 64), new THREE.MeshBasicMaterial({ color: '#ffe9bd', toneMapped: false }))
     this.ring.rotation.x = -Math.PI / 2
-    this.scene.add(table, this.blocks, this.ball, this.ring)
+    this.scene.add(table, this.pools, this.blocks, this.ball, this.ring)
     this.resize()
+    this.wear('wood')
     // Draw everything once now, so that the first throw doesn't have to wait for the graphics card.
     this.blocks.count = 1
     this.point(this.stand({ w: 48, z: 24 }))
     r.render(this.scene, this.camera)
+    // The other material gets ready in the background, or the first switch would stop the picture for a moment.
+    const sample = new THREE.InstancedMesh(this.blocks.geometry, this.looks.glass.block, 1).add(this.pools.clone())
+    sample.receiveShadow = true
+    void r.compileAsync(sample, this.camera, this.scene).catch(() => {})
+  }
+
+  /** Changes what the blocks are made of, and the light with it. Works at any time, also during a throw. */
+  wear(material: Material) {
+    const { table, sun, sky, room, block, pools } = this.looks[material]
+    this.scene.background = new THREE.Color(table)
+    this.table.color.set(table)
+    this.sun.color.set(sun[0])
+    this.sun.intensity = sun[1]
+    this.sky.color.set(sky[0])
+    this.sky.intensity = sky[1]
+    this.scene.environmentIntensity = room
+    this.blocks.material = block
+    this.pools.visible = pools
   }
 
   get aspect() {
@@ -93,9 +116,10 @@ export class Scene {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.renderer.setSize(w, h)
     const bottom = Math.min(this.desk.offsetHeight, h / 2)
-    this.squeeze = h / (h - bottom - TOP)
+    const above = top(w / h)
+    this.squeeze = h / (h - bottom - above)
     this.camera.aspect = w / h
-    this.camera.setViewOffset(w, h, 0, (bottom - TOP) / 2, w, h)
+    this.camera.setViewOffset(w, h, 0, (bottom - above) / 2, w, h)
   }
 
   /** Where the camera stands so that a table of this size fits. */
@@ -149,7 +173,7 @@ export class Scene {
   }
 
   private show(count: number) {
-    this.blocks.count = Math.min(count, MOST)
+    this.blocks.count = this.pools.count = Math.min(count, MOST)
     this.blocks.instanceMatrix.needsUpdate = true
   }
 

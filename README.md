@@ -23,6 +23,8 @@ Automatic tests hold the code to these.
 
 Several words can be sent in one link, and whoever opens it smashes them one by one. The link holds the words and colours after the `#` (`web/src/message.ts`), so they never reach a server.
 
+The blocks can be wood or glass (`web/src/stage/looks.ts` and `knock.ts`). That changes the look and the sound. The recordings stay the same.
+
 ## Folders
 
 | Folder | What it is |
@@ -45,6 +47,7 @@ cd web && npm install && npm test && npm run build
 npm run preview -- --port 8794               # then, in another window:
 node checks/use.mjs                          # RIGGED=<address> tests another address
 node checks/message.mjs webkit 390 760       # writes a message and opens its link
+node checks/materials.mjs firefox 800 600    # switches between wood and glass
 node checks/throw.mjs webkit 390 844 Maria
 node licences.mjs                            # after changing a dependency
 npx wrangler@4 deploy                        # publish
