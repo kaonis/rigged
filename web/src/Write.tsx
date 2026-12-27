@@ -1,12 +1,12 @@
 /** Writes a whole message, one line for each smash. It ends up in a link. Nothing is sent from here. */
 import { useEffect, useRef, useState } from 'react'
 import { Choice } from './Choice.tsx'
+import { LANGS, type Lang } from './lang.ts'
 import type { Material } from './material.ts'
-import { EMPTY, hearted, linkFor, MOST, wordsOf, type Draft, type Word } from './message.ts'
+import { EMPTY, hearted, langOf, linkFor, MOST, wordsOf, type Draft, type Word } from './message.ts'
 import { LONGEST } from './name.ts'
 import { SIDES, type Paint } from './paint.ts'
 import { TALK } from './talk.ts'
-import type { Lang } from './wishes.ts'
 
 const nextPaint = (paint: Paint): Paint => (paint === 'rainbow' ? 0 : paint === SIDES.length - 1 ? 'rainbow' : paint + 1)
 
@@ -38,7 +38,9 @@ export function Write({ lang, draft, onchange, onclose }: { lang: Lang; draft: D
 
   const { words, odd } = wordsOf(draft)
   const ready = words.length > 0 && !odd.length
-  const link = ready ? location.origin + location.pathname + linkFor(words, draft.material) : undefined
+  // Whoever gets a Greek message reads Greek, unless the writer says otherwise.
+  const opens = draft.lang ?? (words.some((w) => /\p{L}/u.test(w.name)) ? langOf(words) : lang)
+  const link = ready ? location.origin + location.pathname + linkFor(words, draft.material, opens) : undefined
 
   async function copy() {
     const done = await (navigator.clipboard?.writeText(link!) ?? Promise.reject()).then(() => true, () => false)
@@ -54,7 +56,7 @@ export function Write({ lang, draft, onchange, onclose }: { lang: Lang; draft: D
             {say.close}
           </button>
         </header>
-        <p id="write-how">{say.how}</p>
+        <p id="write-how">{say.each}</p>
         <ol className="lines" ref={list}>
           {lines.map(({ name, paint }, i) => (
             <li key={i}>
@@ -98,6 +100,7 @@ export function Write({ lang, draft, onchange, onclose }: { lang: Lang; draft: D
           <p>{say.full}</p>
         )}
         <Choice<Material> label={say.material} value={draft.material} options={[['wood', say.materials.wood], ['glass', say.materials.glass]]} onpick={(material) => change({ material })} />
+        <Choice<Lang> label={say.opens} value={opens} options={[['el', LANGS.el], ['en', LANGS.en]]} onpick={(lang) => change({ lang })} />
         <div className="send">
           <button type="button" className="smash" disabled={!ready} onClick={copy}>
             {copied === 'yes' ? say.copied : say.copy}

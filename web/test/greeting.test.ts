@@ -40,7 +40,7 @@ test('hearts and stars can be typed as emoji and sent', () => {
   for (const text of ['Zoe ❤️', 'Zoe 💙', 'Zoe ♥', 'Zoe ♥️']) expect(readName(text)).toEqual({ ok: true, name: 'ZOE ♥' })
   expect(readName('⭐ Leo 🌟')).toEqual({ ok: true, name: '★ LEO ★' })
   const words = [{ name: 'ZOE ♥', paint: 'rainbow' as const }]
-  expect(wordsFrom(linkFor(words, 'glass'))).toEqual({ ok: true, words, material: 'glass' })
+  expect(wordsFrom(linkFor(words, 'glass'))).toEqual({ ok: true, words, material: 'glass', lang: 'en' })
 })
 
 test('a heart stays red in a rainbow, and takes the colour that was picked otherwise', () => {

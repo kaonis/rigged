@@ -1,15 +1,27 @@
-/** What the page says around a message. Somebody who gets a Greek one reads Greek. */
-import { MOST, type Word } from './message.ts'
-import { LONGEST } from './name.ts'
+/** Everything the page says, in both languages. Words that Greeks say in English stay in English. */
+import type { Lang } from './lang.ts'
+import { MOST } from './message.ts'
+import { LONGEST, type Refusal } from './name.ts'
 import { SIDES } from './paint.ts'
-import type { Lang } from './wishes.ts'
-
-const count = (words: Word[], script: RegExp) => words.reduce((n, w) => n + (w.name.match(script)?.length ?? 0), 0)
-/** The language most of the letters are in: HAPPY BIRTHDAY / ΜΑΡΙΑ is English. */
-export const langOf = (words: Word[]): Lang => (count(words, /\p{Script=Greek}/gu) > count(words, /\p{Script=Latin}/gu) ? 'el' : 'en')
 
 export const TALK = {
   en: {
+    title: 'Rigged: type a name, smash the blocks',
+    heading: 'Type a name and smash the blocks into it',
+    hello: 'HELLO',
+    how: 'How it works',
+    dark: 'Dark mode',
+    sound: 'Sound',
+    made: 'What the blocks are made of',
+    paints: 'Colour the name lands in',
+    field: 'Name',
+    time: 'Time in this throw',
+    drag: 'Drag across the table to turn back time.',
+    next: (name: string) => `${name} is next.`,
+    aimed: 'The next ball lands on the ring.',
+    blind: 'This browser couldn’t start 3D graphics. Close and reopen it, or try another browser.',
+    broken: 'The physics didn’t load. Check your connection, then reload the page.',
+    refuse: (r: Refusal) => r.why,
     waiting: (n: number) => `This message comes in ${n} parts. Smash to see the first.`,
     more: (n: number) => `${n} more to go.`,
     smash: () => 'Smash',
@@ -17,6 +29,7 @@ export const TALK = {
     make: 'Make your own',
     again: 'Play again',
     name: 'Type a name',
+    placeholder: 'Type a name',
     honest: 'Same throw, no cheating',
     rigged: 'Same throw, rigged',
     kicked: 'Same ball, but every block got a random kick.',
@@ -26,7 +39,7 @@ export const TALK = {
     uncopied: 'Copying isn’t allowed here. The link is in the address bar.',
     write: 'Write a message',
     close: 'Close',
-    how: `Each line is one smash, in up to ${LONGEST} letters.`,
+    each: `Each line is one smash, in up to ${LONGEST} letters.`,
     line: (n: number) => `Line ${n}`,
     colour: (n: number, colour: string) => `Colour of line ${n}: ${colour}`,
     colours: [...SIDES.map((s) => s.name), 'Rainbow'],
@@ -38,6 +51,7 @@ export const TALK = {
     materials: { wood: 'Wood', glass: 'Glass' },
     loud: 'Sound on',
     quiet: 'Sound off',
+    opens: 'The link opens in',
     share: 'Share',
     look: 'See it first',
     blocked: 'Copying isn’t allowed here. Press “See it first” and take the link from the address bar.',
@@ -45,6 +59,29 @@ export const TALK = {
     full: `That’s the most a message can hold: ${MOST} lines.`,
   },
   el: {
+    title: 'Rigged: γράψε ένα όνομα, σπάσε τα τουβλάκια',
+    heading: 'Γράψε ένα όνομα και σπάσε τα τουβλάκια για να το δεις',
+    hello: 'ΓΕΙΑ',
+    how: 'Πώς δουλεύει',
+    dark: 'Dark mode',
+    sound: 'Ήχος',
+    made: 'Από τι είναι τα τουβλάκια',
+    paints: 'Χρώμα για το όνομα',
+    field: 'Όνομα',
+    time: 'Ο χρόνος σε αυτή τη βολή',
+    drag: 'Σύρε πάνω στο τραπέζι για να γυρίσεις τον χρόνο πίσω.',
+    next: (name: string) => `Έρχεται: ${name}.`,
+    aimed: 'Η επόμενη μπάλα θα πέσει στον κύκλο.',
+    blind: 'Αυτός ο browser δεν μπόρεσε να δείξει 3D γραφικά. Κλείσε τον και άνοιξέ τον ξανά, ή δοκίμασε άλλον.',
+    broken: 'Τα τουβλάκια δεν φόρτωσαν. Έλεγξε τη σύνδεση και ξαναφόρτωσε τη σελίδα.',
+    refuse: ({ is, letter }: Refusal) =>
+      is === 'letter'
+        ? `Τα τουβλάκια δεν ξέρουν ακόμα το «${letter}». Γράφουν ελληνικά, λατινικά, αριθμούς, ♥ ★ και _ . - '`
+        : is === 'capital'
+          ? `Τα τουβλάκια δεν γράφουν το «${letter}» με κεφαλαία. Δοκίμασε άλλο γράμμα.`
+          : is === 'cut'
+            ? 'Λείπει ένα κομμάτι από αυτό το link. Ζήτα το ξανά ή γράψε ένα όνομα.'
+            : 'Γράψε πρώτα ένα όνομα.',
     waiting: (n: number) => `Το μήνυμα έχει ${n} μέρη. Πάτα το κουμπί για το πρώτο.`,
     more: (n: number) => (n === 1 ? 'Έχει άλλο ένα.' : `Έχει άλλα ${n}.`),
     smash: (at: number) => (at ? 'Κι άλλο!' : 'Σπάσ’ το!'),
@@ -52,6 +89,7 @@ export const TALK = {
     make: 'Φτιάξε το δικό σου',
     again: 'Ξανά',
     name: 'Σκέτο όνομα',
+    placeholder: 'Ένα όνομα',
     honest: 'Ίδια βολή, χωρίς κόλπα',
     rigged: 'Ίδια βολή, στημένη',
     kicked: 'Ίδια μπάλα, αλλά κάθε τουβλάκι πήρε μια τυχαία σπρωξιά.',
@@ -59,9 +97,9 @@ export const TALK = {
     copy: 'Αντιγραφή link',
     copied: 'Αντιγράφηκε',
     uncopied: 'Εδώ δεν επιτρέπεται η αντιγραφή. Το link είναι στη γραμμή διευθύνσεων.',
-    write: 'Γράψε ένα μήνυμα',
+    write: 'Νέο μήνυμα',
     close: 'Κλείσιμο',
-    how: `Κάθε γραμμή είναι κι ένα σπάσιμο, μέχρι ${LONGEST} γράμματα.`,
+    each: `Κάθε γραμμή είναι κι ένα σπάσιμο, μέχρι ${LONGEST} γράμματα.`,
     line: (n: number) => `Γραμμή ${n}`,
     colour: (n: number, colour: string) => `Χρώμα στη γραμμή ${n}: ${colour}`,
     colours: ['Ροζ', 'Κόκκινο', 'Πορτοκαλί', 'Κίτρινο', 'Κρεμ', 'Μέντα', 'Ουράνιο τόξο'],
@@ -73,10 +111,11 @@ export const TALK = {
     materials: { wood: 'Ξύλο', glass: 'Γυαλί' },
     loud: 'Με ήχο',
     quiet: 'Χωρίς ήχο',
+    opens: 'Το link ανοίγει στα',
     share: 'Κοινοποίηση',
     look: 'Δες το πρώτα',
     blocked: 'Εδώ δεν επιτρέπεται η αντιγραφή. Πάτα «Δες το πρώτα» και πάρε το link από τη γραμμή διευθύνσεων.',
     private: 'Το μήνυμα υπάρχει μόνο μέσα στο link. Δεν φτάνει σε κανέναν server.',
     full: `Μέχρι ${MOST} γραμμές χωράει ένα μήνυμα.`,
   },
-}
+} satisfies Record<Lang, unknown>
