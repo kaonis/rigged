@@ -103,6 +103,18 @@ button {
   border-radius: 6px;
   background: var(--deep);
 }
+/* A whole message, in two lines at most. */
+.whole {
+  display: block;
+  max-height: 2lh;
+  overflow: hidden;
+}
+.whole.cut::before {
+  content: '… / ';
+}
+.whole > * > * {
+  white-space: nowrap;
+}
 
 /* One button for each side of a block. */
 .paints {
@@ -410,6 +422,9 @@ form > .smash:only-child,
   }
   .desk {
     gap: 0.375rem;
+  }
+  .whole {
+    max-height: 1lh;
   }
   .after {
     margin-top: 0;
