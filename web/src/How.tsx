@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Counted } from './Counted.tsx'
 import type { Kind } from './engine/rust.ts'
 import type { Lang } from './lang.ts'
 import { TALK } from './talk.ts'
@@ -97,6 +98,7 @@ function English({ counts, onhonest }: Pick<Props, 'counts' | 'onhonest'>) {
         The name you type isn’t sent anywhere. It’s only in the link, after the #. A message of several words is written in code there, so the link doesn’t spoil it. Anyone with the link can still
         open it.
       </p>
+      <Counted lang="en" />
       <p>
         Made by <a href="https://harry.kaonis.com">Harry Kaonis</a>. <a href="https://github.com/kaonis/rigged">Read the code</a> or the <a href="licences.txt">licences</a>.
       </p>
@@ -163,6 +165,7 @@ function Greek({ counts, onhonest }: Pick<Props, 'counts' | 'onhonest'>) {
         Το όνομα που γράφεις δεν στέλνεται πουθενά. Υπάρχει μόνο στο link, μετά το #. Τα μηνύματα με πολλές γραμμές γράφονται εκεί κωδικοποιημένα, για να μη χαλάει το link την έκπληξη. Όποιος έχει το
         link μπορεί πάντως να το ανοίξει.
       </p>
+      <Counted lang="el" />
       <p>
         Από: <a href="https://harry.kaonis.com">Harry Kaonis</a>. <a href="https://github.com/kaonis/rigged">Ο κώδικας</a> και οι <a href="licences.txt">άδειες</a>.
       </p>

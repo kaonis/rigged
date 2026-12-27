@@ -1,5 +1,6 @@
 /** The New Year greeting: 2026 is on the table, and every smash says a bit more. */
 import { useEffect, useRef, useState } from 'react'
+import { by, follow, tally, trouble } from './count.ts'
 import { LANGS, remember, type Lang } from './lang.ts'
 import { loadFont } from './letters.ts'
 import { Make } from './Make.tsx'
@@ -46,6 +47,7 @@ export function Greeting({ lang }: { lang: Lang }) {
       s.drama = p.at ? 0.45 : 1
       s.throwName(word)
       setAt(++p.at)
+      tally.smashed()
       warm(p.steps[p.at])
     }
     p.opening = false
@@ -66,16 +68,20 @@ export function Greeting({ lang }: { lang: Lang }) {
     } catch (e) {
       console.error(e)
       setBlind(true)
+      trouble('no-3d')
       return
     }
     s.wear('glass', true)
-    s.onstatus = setStatus
+    s.onstatus = (status) => (setStatus(status), follow(status))
     s.ontap = () => void next()
     s.onland = () => {
+      tally.landed()
       const { at, steps } = place.current
       const last = at === steps.length
       s.celebrate(last ? 16 : at === 1 ? 9 : 6, last ? 6 : at === 1 ? 3.2 : 2)
-      if (last) s.sound.tune()
+      if (!last) return
+      s.sound.tune()
+      tally.step('finished')
     }
     warm(place.current.steps[0])
     const wake = () => s.sound.wake()
@@ -113,9 +119,9 @@ export function Greeting({ lang }: { lang: Lang }) {
       <h1 className="unseen">{say.title}</h1>
       <div className="table" ref={table} />
       <div className="right">
-        <SoundButton on={sound} label={say.sound} onclick={() => (stage.current?.sound.set(!sound), setSound(!sound))} />
+        <SoundButton on={sound} label={say.sound} onclick={() => (stage.current?.sound.set(!sound), setSound(!sound), sound && tally.use('quiet'))} />
         {/* Each language has its own address, and the card goes along. */}
-        <a className="corner bare" lang={other} aria-label={LANGS[other]} href={card ? cardLink(card, other, location.href) : pageIn(other, location.href)} onClick={() => remember(other)}>
+        <a className="corner bare" lang={other} aria-label={LANGS[other]} href={by(card ? cardLink(card, other, location.href) : pageIn(other, location.href), 'switch')} onClick={() => (remember(other), tally.use('language'))}>
           {other === 'el' ? 'ΕΛ' : 'EN'}
         </a>
       </div>
@@ -130,7 +136,7 @@ export function Greeting({ lang }: { lang: Lang }) {
               <button type="button" className="smash" onClick={() => meant() && setMaking(true)}>
                 {say.send(work)}
               </button>
-              <button type="button" className="quiet" onClick={() => meant() && restart(card)}>
+              <button type="button" className="quiet" onClick={() => meant() && (tally.use('replay'), restart(card))}>
                 {say.again}
               </button>
             </>

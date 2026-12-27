@@ -371,6 +371,13 @@ form > .smash:only-child,
 .how a.quiet {
   color: var(--paper);
 }
+.counted p:empty {
+  display: none;
+}
+.counted button {
+  min-height: 2.75rem;
+  margin: 0.25rem 0 1.5rem;
+}
 .how :focus-visible {
   outline-color: var(--focus);
 }
