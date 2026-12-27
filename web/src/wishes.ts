@@ -12,12 +12,16 @@ export const BALL = { en: 'crystal', el: 'pomegranate' } as const
 export const LONGEST_NAME = 16
 const tidy = (text: string, most: number) => [...text.replace(/\s+/g, ' ').trim()].slice(0, most).join('')
 
-/** The names are after the #, so they never reach a server. */
-export function cardLink(card: Card, lang: Lang, here: string): string {
+/** The greeting in this language, without a card. */
+export function pageIn(lang: Lang, here: string): string {
   const page = new URL(here)
   // Plain web servers need the .html, Cloudflare doesn't.
-  const address = new URL(PAGES[lang] + (page.pathname.endsWith('.html') ? '.html' : ''), page)
-  return address.href + '#=' + pack(JSON.stringify([card.tone === 'work' ? 1 : 0, tidy(card.name, LONGEST_NAME), tidy(card.from, 40)]))
+  return new URL(PAGES[lang] + (page.pathname.endsWith('.html') ? '.html' : ''), page).href
+}
+
+/** The names are after the #, so they never reach a server. */
+export function cardLink(card: Card, lang: Lang, here: string): string {
+  return pageIn(lang, here) + '#=' + pack(JSON.stringify([card.tone === 'work' ? 1 : 0, tidy(card.name, LONGEST_NAME), tidy(card.from, 40)]))
 }
 
 /** `null` if there is no card in the link, or a broken one: the page then shows the greeting without a name. */
@@ -50,13 +54,13 @@ export const SAY = {
     send: () => 'Send one to someone',
     sound: 'Sound',
     loading: 'Getting the blocks ready…',
-    broken: 'The blocks didn’t load. Check your connection, then reload the page.',
-    blind: 'This browser couldn’t start 3D graphics. Try another browser.',
-    make: 'Send a greeting',
+    broken: () => 'The blocks didn’t load. Check your connection, then reload the page.',
+    blind: () => 'This browser couldn’t start 3D graphics. Try another browser.',
+    make: () => 'Send a greeting',
     close: 'Close',
     language: 'Language',
     who: 'Their name',
-    whoHint: 'Up to 16 letters.',
+    whoHint: () => 'Up to 16 letters.',
     odd: 'The blocks can spell Latin and Greek letters, numbers and _ . - \'',
     me: 'From',
     tone: 'This is for',
@@ -64,9 +68,9 @@ export const SAY = {
     text: 'Message to send',
     copy: 'Copy message',
     copied: 'Copied',
-    uncopied: 'Copying isn’t allowed here. Select the text instead.',
+    uncopied: () => 'Copying isn’t allowed here. Select the text instead.',
     share: 'Share',
-    look: 'See it first',
+    look: () => 'See it first',
     private: 'The names are only in the link. They aren’t sent to any server.',
   },
   el: {
@@ -77,16 +81,16 @@ export const SAY = {
     more: (work: boolean) => ['Καλώς το 2027! Έχει κι άλλο.', work ? 'Ένα ακόμα, για εσάς.' : 'Ένα ακόμα, για σένα.'],
     end: (work: boolean) => `Το 2027 είναι στημένο. Υπέρ ${work ? 'σας' : 'σου'}.`,
     again: 'Ξανά',
-    send: (work: boolean) => (work ? 'Στείλτε κι εσείς ένα' : 'Στείλε κι εσύ ένα'),
+    send: (work: boolean) => (work ? 'Στείλτε κι εσείς μια ευχή' : 'Στείλε κι εσύ μια ευχή'),
     sound: 'Ήχος',
     loading: 'Ετοιμάζονται τα τουβλάκια…',
-    broken: 'Τα τουβλάκια δεν φόρτωσαν. Έλεγξε τη σύνδεση και ξαναφόρτωσε τη σελίδα.',
-    blind: 'Αυτός ο browser δεν μπόρεσε να δείξει 3D γραφικά. Δοκίμασε έναν άλλον.',
-    make: 'Στείλε μια ευχή',
+    broken: (work: boolean) => `Τα τουβλάκια δεν φόρτωσαν. ${work ? 'Ελέγξτε τη σύνδεση και ξαναφορτώστε' : 'Έλεγξε τη σύνδεση και ξαναφόρτωσε'} τη σελίδα.`,
+    blind: (work: boolean) => `Αυτός ο browser δεν μπόρεσε να δείξει 3D γραφικά. ${work ? 'Δοκιμάστε' : 'Δοκίμασε'} έναν άλλον.`,
+    make: (work: boolean) => (work ? 'Στείλτε μια ευχή' : 'Στείλε μια ευχή'),
     close: 'Κλείσιμο',
     language: 'Γλώσσα',
-    who: 'Το όνομά τους',
-    whoHint: 'Όπως θα τους φώναζες: Μαρία, Γιώργο, Δημήτρη. Μέχρι 16 γράμματα.',
+    who: 'Όνομα',
+    whoHint: (work: boolean) => `Όπως θα το ${work ? 'φωνάζατε' : 'φώναζες'}: Μαρία, Γιώργο, Δημήτρη. Μέχρι 16 γράμματα.`,
     odd: 'Τα τουβλάκια γράφουν ελληνικά, λατινικά, αριθμούς και _ . - \'',
     me: 'Από',
     tone: 'Είναι για',
@@ -94,9 +98,9 @@ export const SAY = {
     text: 'Μήνυμα για αποστολή',
     copy: 'Αντιγραφή μηνύματος',
     copied: 'Αντιγράφηκε',
-    uncopied: 'Εδώ δεν επιτρέπεται η αντιγραφή. Επίλεξε το κείμενο.',
+    uncopied: (work: boolean) => `Εδώ δεν επιτρέπεται η αντιγραφή. ${work ? 'Επιλέξτε' : 'Επίλεξε'} το κείμενο.`,
     share: 'Κοινοποίηση',
-    look: 'Δες το πρώτα',
+    look: (work: boolean) => (work ? 'Δείτε το πρώτα' : 'Δες το πρώτα'),
     private: 'Τα ονόματα υπάρχουν μόνο μέσα στο link. Δεν φτάνουν σε κανέναν server.',
   },
 }

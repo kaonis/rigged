@@ -386,6 +386,12 @@ form > .smash:only-child,
   width: 2.75rem;
   padding: 0;
 }
+a.corner {
+  text-decoration: none;
+}
+a.corner:not(:hover) {
+  color: inherit;
+}
 .corner.bare svg {
   display: block;
 }

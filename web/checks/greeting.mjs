@@ -18,6 +18,8 @@ async function card(lang, { path, name, from, work, says }) {
   const text = await p.inputValue('textarea'), link = text.split('\n').at(-1); await p.screenshot({ path: `${shots}-${lang}-make.png` })
   say(`${lang}: the text has the name and a link`, text.includes(name) && link.startsWith(url + path) && text.includes('❤️') === !work, text.split('\n')[0]); say(`${lang}: the card maker fits`, await fits(p, '.make, .make button, .make a')); await p.close()
   const q = await open(link); await q.waitForTimeout(500); say(`${lang}: says who it is from, but not what it says`, (await note(q)).includes(from) && !(await q.textContent('body')).includes(name), await note(q)); await q.screenshot({ path: `${shots}-${lang}-0.png` })
+  const other = lang === 'el' ? 'en' : 'el', o = await open(link); await o.click('.right a'); await o.waitForURL(`**/${lang === 'el' ? '2027' : 'kalixronia'}*`); await o.waitForSelector('canvas'); await o.waitForTimeout(500)
+  say(`${lang}: the switch opens the same card in the other language`, (await o.getAttribute('html', 'lang')) === other && (await note(o)).includes(from) && new URL(o.url()).hash === new URL(link).hash, await note(o)); await o.close()
   for (let i = 1; i <= 3; i++) {
     // The first on the table, the others with the button, and always impatiently.
     for (let k = 0; k < 3; k++) i === 1 ? await q.mouse.click(width / 2, height * 0.3) : await q.click('.row .smash', { force: true })
@@ -26,6 +28,7 @@ async function card(lang, { path, name, from, work, says }) {
     await q.waitForTimeout(900); await q.screenshot({ path: `${shots}-${lang}-${i}.png` })
   }
   say(`${lang}: ends well, after three smashes`, (await note(q)) === says[2], await note(q)); say(`${lang}: a tap too many opens nothing`, !(await q.isVisible('dialog'))); say(`${lang}: is signed`, (await q.textContent('.signed')) === from && (await q.locator('.signed a').count()) === (from === 'Harry Kaonis' ? 1 : 0)); say(`${lang}: the buttons fit`, await fits(q, '.row button'))
+  await q.click('.row .smash'); await q.waitForSelector('dialog[open]'); await q.waitForTimeout(300); const form = await q.innerText('dialog[open]'); await q.screenshot({ path: `${shots}-${lang}-4.png` }); say(`${lang}: the form stays as polite as the card`, !/Στείλε|Δες|φώναζες/.test(form) || !work); await q.click('dialog header button')
   await q.click('.quiet'); await q.waitForTimeout(400); say(`${lang}: plays again`, (await note(q)).includes(from)); await q.close()
 }
 async function bare() {
