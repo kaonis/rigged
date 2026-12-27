@@ -1,11 +1,11 @@
 /** The New Year greeting: 2026 is on the table, and every smash says a bit more. */
 import { useEffect, useRef, useState } from 'react'
-import type { Lang } from './lang.ts'
+import { LANGS, remember, type Lang } from './lang.ts'
 import { loadFont } from './letters.ts'
 import { Make } from './Make.tsx'
 import { SoundButton } from './SoundButton.tsx'
 import { Stage, START, type Status } from './stage/stage.ts'
-import { BALL, cardFrom, SAY, stepsOf, type Card } from './wishes.ts'
+import { BALL, cardFrom, cardLink, pageIn, SAY, stepsOf, type Card } from './wishes.ts'
 
 const OLD = '2026'
 /** Senders whose name leads to their page. */
@@ -93,8 +93,8 @@ export function Greeting({ lang }: { lang: Lang }) {
 
   const over = at === steps.length && !!status.landed
   function note(): string {
-    if (blind) return say.blind
-    if (status.broken) return say.broken
+    if (blind) return say.blind(work)
+    if (status.broken) return say.broken(work)
     if (status.loading && at) return say.loading
     if (over) return say.end(work)
     if (!at) return `${card?.from ? say.from(card.from) + ' ' : ''}${say.open(work)}`
@@ -105,6 +105,7 @@ export function Greeting({ lang }: { lang: Lang }) {
   const ended = useRef(0)
   useEffect(() => void (ended.current = performance.now()), [over])
   const meant = () => performance.now() - ended.current > 700
+  const other = lang === 'el' ? 'en' : 'el'
   const link = card && PLACES[card.from.toLowerCase()]
 
   return (
@@ -113,6 +114,10 @@ export function Greeting({ lang }: { lang: Lang }) {
       <div className="table" ref={table} />
       <div className="right">
         <SoundButton on={sound} label={say.sound} onclick={() => (stage.current?.sound.set(!sound), setSound(!sound))} />
+        {/* Each language has its own address, and the card goes along. */}
+        <a className="corner bare" lang={other} aria-label={LANGS[other]} href={card ? cardLink(card, other, location.href) : pageIn(other, location.href)} onClick={() => remember(other)}>
+          {other === 'el' ? 'ΕΛ' : 'EN'}
+        </a>
       </div>
       <div className="desk" ref={desk}>
         <p role="status" className={over ? 'wish' : undefined}>
@@ -137,7 +142,7 @@ export function Greeting({ lang }: { lang: Lang }) {
         </div>
         <div className="signed">{over && card?.from && (link ? <a href={link}>{card.from}</a> : card.from)}</div>
       </div>
-      <Make open={making} lang={lang} onclose={() => setMaking(false)} />
+      <Make open={making} lang={lang} polite={work && location.hash !== '#send'} onclose={() => setMaking(false)} />
     </main>
   )
 }

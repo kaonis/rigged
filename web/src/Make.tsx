@@ -1,7 +1,7 @@
 /** Writes a greeting for somebody: a link and the text that goes with it. Nothing is sent from here. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Choice } from './Choice.tsx'
-import type { Lang } from './lang.ts'
+import { LANGS, type Lang } from './lang.ts'
 import { readName } from './name.ts'
 import { cardLink, LONGEST_NAME, SAY, textFor, type Card } from './wishes.ts'
 
@@ -31,7 +31,8 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
-export function Make({ open, lang, onclose }: { open: boolean; lang: Lang; onclose: () => void }) {
+/** `polite` is for whoever comes here from a card for business. */
+export function Make({ open, lang, polite, onclose }: { open: boolean; lang: Lang; polite: boolean; onclose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [to, setTo] = useState<Lang>(lang)
   const [card, setCard] = useState<Card>(() => ({ name: '', from: remembered(), tone: 'close' }))
@@ -67,14 +68,14 @@ export function Make({ open, lang, onclose }: { open: boolean; lang: Lang; onclo
     <dialog ref={dialog} className="how make" aria-labelledby="make" onClose={onclose} onClick={(e) => e.target === e.currentTarget && onclose()}>
       <article>
         <header>
-          <h2 id="make">{say.make}</h2>
+          <h2 id="make">{say.make(polite)}</h2>
           <button type="button" onClick={onclose}>
             {say.close}
           </button>
         </header>
-        <Choice<Lang> label={say.language} value={to} options={[['el', 'Ελληνικά'], ['en', 'English']]} onpick={(v) => (setTo(v), setCopied(null))} />
+        <Choice<Lang> label={say.language} value={to} options={[['el', LANGS.el], ['en', LANGS.en]]} onpick={(v) => (setTo(v), setCopied(null))} />
         <Choice<Card['tone']> label={say.tone} value={card.tone} options={[['close', say.tones.close], ['work', say.tones.work]]} onpick={(tone) => change({ tone })} />
-        <Field label={say.who} hint={odd ? say.odd : say.whoHint}>
+        <Field label={say.who} hint={odd ? say.odd : say.whoHint(polite)}>
           {(id, hint) => <input id={id} aria-describedby={hint} aria-invalid={odd} value={card.name} maxLength={LONGEST_NAME} autoComplete="off" spellCheck={false} onChange={(e) => change({ name: e.target.value })} />}
         </Field>
         <Field label={say.me}>{(id) => <input id={id} value={card.from} maxLength={40} autoComplete="off" spellCheck={false} onChange={(e) => change({ from: e.target.value })} />}</Field>
@@ -89,10 +90,10 @@ export function Make({ open, lang, onclose }: { open: boolean; lang: Lang; onclo
             </button>
           )}
           <a className="quiet" href={link} target="_blank" rel="noopener">
-            {say.look}
+            {say.look(polite)}
           </a>
         </div>
-        <p role="status">{copied === 'no' ? say.uncopied : ''}</p>
+        <p role="status">{copied === 'no' ? say.uncopied(polite) : ''}</p>
         <p>{say.private}</p>
       </article>
     </dialog>
