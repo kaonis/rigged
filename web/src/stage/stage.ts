@@ -100,6 +100,7 @@ export class Stage {
     element.addEventListener('pointermove', this.move)
     element.addEventListener('pointerup', this.up)
     element.addEventListener('pointercancel', this.up)
+    element.addEventListener('lostpointercapture', this.up)
     Crew.start().then(
       (crew) => {
         this.crew = crew
@@ -166,22 +167,25 @@ export class Stage {
 
   /** Clears the table and starts with this name. */
   restart(name: string) {
+    this.wanted = null
     this.sound.hush()
     this.scene.effects.quiet()
     this.game.restart(name)
   }
 
   private down = (e: PointerEvent) => {
-    if (e.isPrimary && !this.grip) this.grip = { id: e.pointerId, x: e.clientX, way: 0 }
+    if (!e.isPrimary || this.grip || e.button !== 0) return
+    this.element.setPointerCapture(e.pointerId)
+    this.grip = { id: e.pointerId, x: e.clientX, way: 0 }
   }
   /** Dragging across the table turns back time. The first direction goes back, the other one forward again. */
   private move = (e: PointerEvent) => {
     const g = this.grip
     if (!g || g.id !== e.pointerId) return
+    if (e.pointerType === 'mouse' && !(e.buttons & 1)) return this.up(e)
     const far = e.clientX - g.x
     if (!g.way) {
       if (Math.abs(far) < GRIP || !this.game.hold()) return
-      this.element.setPointerCapture(e.pointerId)
       this.grip = { ...g, x: e.clientX, way: Math.sign(far) }
       return this.onscrub()
     }
@@ -194,6 +198,8 @@ export class Stage {
     this.grip = null
     if (g.way) return this.game.release()
     if (e.type !== 'pointerup' || Math.abs(e.clientX - g.x) > GRIP) return
+    // Capture also delivers releases over the controls. Those aren't taps on the table.
+    if (!this.element.contains(document.elementFromPoint(e.clientX, e.clientY))) return
     const p = this.scene.tableAt(e.clientX, e.clientY)
     if (p && !(this.ontap && this.game.busy)) this.game.aimAt(p)
     this.ontap?.()
@@ -224,6 +230,11 @@ export class Stage {
 
   stop() {
     this.stopped = true
+    this.element.removeEventListener('pointerdown', this.down)
+    this.element.removeEventListener('pointermove', this.move)
+    this.element.removeEventListener('pointerup', this.up)
+    this.element.removeEventListener('pointercancel', this.up)
+    this.element.removeEventListener('lostpointercapture', this.up)
     this.watch.disconnect()
     this.scribe.stop()
     this.scene.dispose()
