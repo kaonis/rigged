@@ -54,15 +54,21 @@ export type Sketch = { picture: Ink; size: Size; signs: Sign[] }
 /** Where a heart or a star is, in blocks from the middle. */
 type Sign = { from: number; to: number; top: number; bottom: number; side: number }
 
-/** The quick part, which needs the page's font. `aspect` is width / height of the picture. Tall screens get up to three rows. */
-export function sketch(name: string, aspect: number): Sketch {
+/** The ring needs the table dimensions before the font or the blocks are ready. */
+export function layout(name: string, aspect: number) {
   const rows = rowsOf(name, aspect < 0.8 ? 3 : 2)
   const many = rows.length > 1
   const width = Math.max(48, Math.min(96, Math.max(...rows.map((r) => [...r].length)) * 9))
   const [rowHeight, between] = [many ? 15 : 17, 5]
   const height = rowHeight * rows.length + between * (rows.length - 1)
-  const { signs, ...picture } = draw(rows, width, rowHeight, between, Math.round(width * PX) + 24, Math.round((height + 4) * PX))
-  return { picture, signs, size: { w: width, z: Math.max(24, height) } }
+  return { rows, rowHeight, between, height, size: { w: width, z: Math.max(24, height) } }
+}
+
+/** The quick part, which needs the page's font. `aspect` is width / height of the picture. Tall screens get up to three rows. */
+export function sketch(name: string, aspect: number): Sketch {
+  const { rows, rowHeight, between, height, size } = layout(name, aspect)
+  const { signs, ...picture } = draw(rows, size.w, rowHeight, between, Math.round(size.w * PX) + 24, Math.round((height + 4) * PX))
+  return { picture, signs, size }
 }
 
 /** The slow part: up to a quarter of a second on a phone. It can run in a worker. */

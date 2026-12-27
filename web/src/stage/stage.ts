@@ -1,5 +1,6 @@
 /** Puts the game, the drawing, the sound and the Rust helpers together. React only listens. */
 import { Crew } from '../engine/crew.ts'
+import { layout } from '../letters.ts'
 import type { Material } from '../material.ts'
 import { Scribe } from '../scribe.ts'
 import type { Ball } from './balls.ts'
@@ -47,6 +48,7 @@ export class Stage {
   private crew: Crew | null = null
   private broken = false
   private wanted: string | null = null
+  private draft: string | null = null
   private dirty = true
   private stopped = false
   private watch: ResizeObserver
@@ -93,7 +95,8 @@ export class Stage {
     this.game.onproblem = (e) => this.fail(e)
     this.watch = new ResizeObserver(() => {
       this.scene.resize()
-      this.dirty = true
+      this.game.resized()
+      this.preview(this.draft)
     })
     this.watch.observe(element)
     element.addEventListener('pointerdown', this.down)
@@ -104,8 +107,6 @@ export class Stage {
     Crew.start().then(
       (crew) => {
         this.crew = crew
-        if (this.wanted) this.game.throwName(this.wanted)
-        this.wanted = null
         this.changed()
       },
       (e) => this.fail(e),
@@ -121,6 +122,13 @@ export class Stage {
       const picture = this.game.picture()
       if (this.calm.matches) picture.shake = 0
       this.dirty = this.scene.draw(picture, this.game.target)
+      // Give even an immediate submit one frame with the final ring before the ball falls.
+      if (this.crew && this.wanted) {
+        const name = this.wanted
+        this.wanted = null
+        this.game.throwName(name)
+        this.preview(this.draft)
+      }
     }
     requestAnimationFrame(loop)
   }
@@ -134,6 +142,13 @@ export class Stage {
   wear(material: Material, dark: boolean) {
     this.scene.wear(material, dark)
     this.sound.wear(material)
+    this.dirty = true
+  }
+
+  preview(name: string | null) {
+    this.draft = name
+    const next = this.wanted ?? name
+    this.game.preview(next ? layout(next, this.scene.aspect).size : null)
     this.dirty = true
   }
 
@@ -153,8 +168,9 @@ export class Stage {
 
   throwName(name: string) {
     performance.mark('smash')
-    if (this.crew) this.game.throwName(name)
-    else this.wanted = name
+    if (this.crew && !this.wanted && !this.game.target) return this.game.throwName(name)
+    this.wanted = name
+    this.preview(this.draft)
     this.changed()
   }
 
@@ -167,7 +183,7 @@ export class Stage {
 
   /** Clears the table and starts with this name. */
   restart(name: string) {
-    this.wanted = null
+    this.wanted = this.draft = null
     this.sound.hush()
     this.scene.effects.quiet()
     this.game.restart(name)
