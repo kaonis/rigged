@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { How } from './How.tsx'
 import { loadFont } from './letters.ts'
 import { MATERIALS, type Material } from './material.ts'
@@ -8,6 +8,7 @@ import { SIDES, type Paint } from './paint.ts'
 import { SoundButton } from './SoundButton.tsx'
 import { Stage, START, type Status } from './stage/stage.ts'
 import { chooseDark, isDark, useDark } from './theme.ts'
+import { Whole } from './Whole.tsx'
 
 const touch = () => matchMedia('(pointer: coarse)').matches
 /** Some phones don't say they are touch devices, but an open keyboard takes a large part of the picture. */
@@ -236,7 +237,7 @@ export function App() {
     setCopied(done ? 'yes' : 'no')
   }
 
-  function note(): string {
+  function note(): ReactNode {
     if (blind) return 'This browser couldn’t start 3D graphics. Close and reopen it, or try another browser.'
     if (status.broken) return 'The physics didn’t load. Check your connection, then reload the page.'
     if (problem) return problem
@@ -247,7 +248,7 @@ export function App() {
     if (shown === 0) return `This message has ${words.length} words. Smash to see the first.`
     if (shown !== null) return shown < words.length && status.landed ? `${words.length - shown} more to go.` : ''
     if (writing) return `${lineOf(words)} / …`
-    if (words.length > 1) return lineOf(words)
+    if (words.length > 1) return <Whole words={words.map((w) => w.name)} />
     return status.landed && !scrubbed ? 'Drag across the table to turn back time.' : ''
   }
 
