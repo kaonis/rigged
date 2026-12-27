@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { readName } from '../src/name.ts'
 import { lineOf, linkFor, MOST, wordsFrom, type Word } from '../src/message.ts'
 
 const party: Word[] = [{ name: 'HAPPY', paint: 'rainbow' }, { name: 'ΓΕΝΕΘΛΙΑ', paint: 3 }, { name: "O'BRIEN JOSÉ", paint: 0 }]
@@ -60,4 +61,18 @@ test('the material is in the link, and old links are wood', () => {
   expect(material('#MARIA')).toBe('wood')
   expect(material('#=SEFQUFkvQklSVEhEQVkvzpzOkc6hzpnOkX55ZWxsb3c')).toBe('wood')
   expect(material('#MARIA~marble')).toBe('wood')
+})
+
+test('every accepted letter survives single and multi-word links in capitals', () => {
+  expect(readName('ǰ')).toMatchObject({ ok: false, why: expect.stringContaining('ǰ') })
+  const check = (text: string) => {
+    const read = readName(text)
+    if (!read.ok) return
+    const word: Word = { name: read.name, paint: 2 }
+    for (const list of [[word], [party[0], word]]) expect(words(linkFor(list, 'glass')), text).toEqual(list)
+  }
+  for (const [first, last] of [[0x20, 0x24f], [0x380, 0x3ff], [0x1e00, 0x1eff]]) {
+    for (let i = first; i <= last; i++) check(String.fromCodePoint(i))
+  }
+  for (const text of ['A B', 'Μάιος', 'Zoe ❤️', '⭐ Leo 🌟', 'ß'.repeat(18), 'José']) check(text)
 })
