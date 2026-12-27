@@ -54,6 +54,7 @@ node checks/use.mjs                          # RIGGED=<address> tests another ad
 node checks/message.mjs webkit 390 760       # writes a message and opens its link
 node checks/whole.mjs webkit 390x844         # reads a finished message on a small screen
 node checks/language.mjs webkit 390 760      # Greek and English, and links that carry the language
+node checks/maker.mjs webkit 390 760         # says who made it, clear of the buttons
 node checks/materials.mjs firefox 800 600    # switches between wood and glass
 node checks/time.mjs                         # drags time, switches light and dark
 node checks/greeting.mjs webkit 390 760      # writes a New Year card and opens it

@@ -380,6 +380,9 @@ export function App() {
             )
           )}
         </div>
+        <small className="by">
+          {say.by} <a href="https://harry.kaonis.com/">Harry Kaonis</a>
+        </small>
       </div>
       {making && <Write lang={lang} draft={draft} onchange={setDraft} onclose={() => setMaking(false)} />}
       <How lang={lang} open={explaining} onclose={() => setExplaining(false)} counts={status.landed ? stage.current!.game.counts : null} onhonest={() => (setExplaining(false), again())} />

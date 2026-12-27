@@ -222,6 +222,41 @@ form > .smash:only-child,
 .corner:hover {
   color: var(--yellow);
 }
+/* Who made it: in the corner, or below the buttons where there is no room beside them. */
+.by {
+  position: absolute;
+  left: 1.25rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  padding: 0.125rem 0.5rem;
+  border-radius: 6px;
+  background: var(--deep);
+  font-size: 0.875rem;
+  pointer-events: auto;
+}
+.by a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+.by a:hover {
+  color: var(--yellow);
+}
+@media (max-width: 56rem) and (min-height: 30.01rem) {
+  .by {
+    position: static;
+  }
+}
+/* On a phone on its side a line of its own would make the name smaller. */
+@media (max-height: 30rem) {
+  .by {
+    left: 1rem;
+    font-size: 0.75rem;
+  }
+}
+@media (max-height: 30rem) and (max-width: 52rem) {
+  .by {
+    display: none;
+  }
+}
 .left,
 .right {
   position: absolute;
