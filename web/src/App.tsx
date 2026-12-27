@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { How } from './How.tsx'
+import { LANGS, preferred, remember, type Lang } from './lang.ts'
 import { loadFont } from './letters.ts'
 import { MATERIALS, type Material } from './material.ts'
 import { EMPTY, linkFor, wordsFrom, type Draft, type Word } from './message.ts'
-import { LONGEST, readName } from './name.ts'
+import { LONGEST, readName, type Refusal } from './name.ts'
 import { SIDES, type Paint } from './paint.ts'
 import { SoundButton } from './SoundButton.tsx'
 import { Stage, START, type Status } from './stage/stage.ts'
-import { langOf, TALK } from './talk.ts'
+import { TALK } from './talk.ts'
 import { chooseDark, isDark, useDark } from './theme.ts'
 import { Whole } from './Whole.tsx'
-import type { Lang } from './wishes.ts'
 import { Write } from './Write.tsx'
 
 const touch = () => matchMedia('(pointer: coarse)').matches
@@ -33,7 +33,7 @@ export function App() {
   const opening = useRef(false)
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [status, setStatus] = useState<Status>(START)
-  const [problem, setProblem] = useState('')
+  const [problem, setProblem] = useState<Refusal | null>(null)
   /** The browser would not give the page anything to draw 3D with. */
   const [blind, setBlind] = useState(false)
   const [sound, setSound] = useState(true)
@@ -46,15 +46,22 @@ export function App() {
   const [message, setMessage] = useState<Message>({ words: [], shown: null })
   const now = useRef(message)
   const [explaining, setExplaining] = useState(false)
-  /** The message form is open, in this language. */
-  const [making, setMaking] = useState<Lang | null>(null)
-  const [draft, setDraft] = useState<Draft>({ lines: [EMPTY, EMPTY], material: 'wood' })
+  const [making, setMaking] = useState(false)
+  const [draft, setDraft] = useState<Draft>({ lines: [EMPTY, EMPTY], material: 'wood', lang: null })
+  const [lang, setLang] = useState(() => {
+    const read = wordsFrom(location.hash)
+    return read?.ok ? read.lang : preferred()
+  })
+  const spoken = useRef(lang)
+  const say = TALK[lang]
+  /** The hello that is on the table until the first throw. */
+  const hello = useRef(say.hello)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
 
   function change(next: Message) {
     now.current = next
     setMessage(next)
-    setProblem('')
+    setProblem(null)
     setCopied(null)
   }
 
@@ -67,18 +74,19 @@ export function App() {
     setPaint(paint)
     stage.current.game.paint = paint
     stage.current.throwName(name)
+    hello.current = ''
     return true
   }
 
   function write(word: Word) {
     change({ words: [word], shown: null })
-    history.replaceState(null, '', linkFor([word], worn.current))
+    history.replaceState(null, '', linkFor([word], worn.current, spoken.current))
     void toss(word)
   }
 
   function smash(text: string, colour = paint) {
     const read = readName(text)
-    setProblem(read.ok ? '' : read.why)
+    setProblem(read.ok ? null : read)
     if (read.ok) write({ name: read.name, paint: colour })
   }
 
@@ -106,7 +114,7 @@ export function App() {
   useEffect(() => {
     let s: Stage
     try {
-      s = stage.current = new Stage(table.current!, desk.current!, { first: 'HELLO' })
+      s = stage.current = new Stage(table.current!, desk.current!, { first: say.hello })
     } catch (e) {
       console.error(e)
       setBlind(true)
@@ -118,8 +126,9 @@ export function App() {
     const open = () => {
       const read = wordsFrom(location.hash)
       if (!read) return
-      if (!read.ok) return setProblem(read.why)
+      if (!read.ok) return setProblem(read)
       wear(read.material)
+      speak(read.lang)
       if (read.words.length > 1) receive(read.words)
       else write(read.words[0])
     }
@@ -184,14 +193,27 @@ export function App() {
     sound.taste()
     setCopied(null)
     const { words } = now.current
-    if (words.length) history.replaceState(null, '', linkFor(words, next))
+    if (words.length) history.replaceState(null, '', linkFor(words, next, spoken.current))
+  }
+
+  function speak(next: Lang) {
+    spoken.current = next
+    setLang(next)
+  }
+
+  function chooseLang(next: Lang) {
+    speak(next)
+    remember(next)
+    setCopied(null)
+    const { words } = now.current
+    if (words.length) history.replaceState(null, '', linkFor(words, worn.current, next))
   }
 
   function make() {
     // The wish comes first, so the name that is on the table goes on the last line.
     const { words } = now.current
-    if (draft.lines.every((l) => !l.name.trim())) setDraft({ lines: [EMPTY, words.length === 1 ? words[0] : EMPTY], material: worn.current })
-    setMaking(lang)
+    if (draft.lines.every((l) => !l.name.trim())) setDraft({ ...draft, lines: [EMPTY, words.length === 1 ? words[0] : EMPTY], material: worn.current })
+    setMaking(true)
   }
 
   /** Leaves a message that somebody sent. The word on the table stays. */
@@ -199,7 +221,7 @@ export function App() {
     latest.current++
     const words = now.current.words.slice(0, now.current.shown ?? undefined).slice(-1)
     change({ words, shown: null })
-    history.replaceState(null, '', words.length ? linkFor(words, worn.current) : location.pathname)
+    history.replaceState(null, '', words.length ? linkFor(words, worn.current, spoken.current) : location.pathname)
   }
 
   const { words, shown } = message
@@ -210,8 +232,6 @@ export function App() {
   const receiving = shown !== null
   /** All of a message has been seen. Now it's their turn. */
   const received = !receiving && words.length > 1
-  const lang = words.length > 1 ? langOf(words) : 'en'
-  const say = TALK[lang]
   useEffect(() => {
     if (!receiving && !received && !touch()) input.current?.focus({ preventScroll: true })
   }, [receiving, received])
@@ -221,6 +241,12 @@ export function App() {
   const meant = () => performance.now() - ended.current > 700
 
   useEffect(() => stage.current?.wear(worn.current, dark), [dark])
+  useEffect(() => {
+    document.documentElement.lang = lang
+    document.title = say.title
+    if (!hello.current || hello.current === say.hello) return
+    stage.current?.restart((hello.current = say.hello), false)
+  }, [lang])
 
   function again() {
     stage.current!.sound.wake()
@@ -235,28 +261,29 @@ export function App() {
   }
 
   function note(): ReactNode {
-    if (blind) return 'This browser couldn’t start 3D graphics. Close and reopen it, or try another browser.'
-    if (status.broken) return 'The physics didn’t load. Check your connection, then reload the page.'
-    if (problem) return problem
-    if (status.next) return status.loading ? say.loading : `${status.next} is next.`
-    if (status.aimed) return 'The next ball lands on the ring.'
+    if (blind) return say.blind
+    if (status.broken) return say.broken
+    if (problem) return say.refuse(problem)
+    if (status.next) return status.loading ? say.loading : say.next(status.next)
+    if (status.aimed) return say.aimed
     if (status.other === 'rigged') return say.kicked
     if (copied === 'no') return say.uncopied
     if (shown === 0) return say.waiting(words.length)
     if (shown !== null) return shown < words.length && status.landed ? say.more(words.length - shown) : ''
     if (words.length > 1) return <Whole words={words.map((w) => w.name)} />
-    return status.landed && !scrubbed ? 'Drag across the table to turn back time.' : ''
+    return status.landed && !scrubbed ? say.drag : ''
   }
 
+  const other = lang === 'el' ? 'en' : 'el'
   return (
     <main data-material={material}>
-      <h1 className="unseen">Type a name and smash the blocks into it</h1>
+      <h1 className="unseen">{say.heading}</h1>
       <div
         className="table"
         ref={table}
         role="slider"
         tabIndex={status.landed ? 0 : -1}
-        aria-label="Time in this throw"
+        aria-label={say.time}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={100}
@@ -264,35 +291,38 @@ export function App() {
         onKeyUp={() => stage.current?.release()}
         onBlur={() => stage.current?.release()}
       />
-      <button className="corner left" type="button" aria-label="How it works" onClick={() => setExplaining(true)}>
-        <span>How it works</span>
+      <button className="corner left" type="button" aria-label={say.how} onClick={() => setExplaining(true)}>
+        <span>{say.how}</span>
         <b aria-hidden="true">?</b>
       </button>
       <div className="right">
-        <div className="materials" role="group" aria-label="What the blocks are made of">
+        <div className="materials" role="group" aria-label={say.made}>
           {MATERIALS.map((m) => (
             <button key={m} type="button" aria-pressed={m === material} disabled={blind} onClick={() => swap(m)}>
               {say.materials[m]}
             </button>
           ))}
         </div>
-        <button className="corner bare" type="button" aria-pressed={dark} aria-label="Dark mode" onClick={() => chooseDark(!dark)}>
+        <button className="corner bare" type="button" aria-pressed={dark} aria-label={say.dark} onClick={() => chooseDark(!dark)}>
           <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {dark ? <path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z" /> : <path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM12 2.8v1M12 20.2v1M2.8 12h1M20.2 12h1M5.5 5.5l.7.7M17.8 17.8l.7.7M5.5 18.5l.7-.7M17.8 6.2l.7-.7" />}
           </svg>
         </button>
-        <SoundButton on={sound} label="Sound" text={sound ? say.loud : say.quiet} onclick={() => (stage.current?.sound.set(!sound), setSound(!sound))} />
+        <SoundButton on={sound} label={say.sound} text={sound ? say.loud : say.quiet} onclick={() => (stage.current?.sound.set(!sound), setSound(!sound))} />
+        <button className="corner bare" type="button" lang={other} aria-label={LANGS[other]} onClick={() => chooseLang(other)}>
+          {other === 'el' ? 'ΕΛ' : 'EN'}
+        </button>
       </div>
-      <div className="desk" ref={desk} lang={lang}>
+      <div className="desk" ref={desk}>
         <p role="status">{note()}</p>
-        <div className="paints" role="group" aria-label="Colour the name lands in" hidden={receiving || received}>
+        <div className="paints" role="group" aria-label={say.paints} hidden={receiving || received}>
           {(['rainbow', ...SIDES.keys()] as Paint[]).map((p) => (
             <button
               key={p}
               type="button"
               className={p === 'rainbow' ? 'rainbow' : undefined}
               style={p === 'rainbow' ? undefined : { background: SIDES[p].colour }}
-              aria-label={p === 'rainbow' ? 'Rainbow' : SIDES[p].name}
+              aria-label={say.colours[p === 'rainbow' ? 6 : p]}
               aria-pressed={p === paint}
               disabled={status.broken || blind}
               onClick={() => pick(p)}
@@ -316,9 +346,9 @@ export function App() {
           </div>
         ) : (
           <form onSubmit={submit}>
-            <input ref={input} onChange={(e) => prepare(e.target.value)} aria-label="Name" placeholder="Type a name" maxLength={LONGEST} autoComplete="off" autoCapitalize="characters" enterKeyHint="go" spellCheck={false} />
+            <input ref={input} onChange={(e) => prepare(e.target.value)} aria-label={say.field} placeholder={say.placeholder} maxLength={LONGEST} autoComplete="off" autoCapitalize="characters" enterKeyHint="go" spellCheck={false} />
             <button className="smash" disabled={status.broken || blind}>
-              Smash
+              {say.smash(0)}
             </button>
           </form>
         )}
@@ -351,8 +381,8 @@ export function App() {
           )}
         </div>
       </div>
-      {making && <Write lang={making} draft={draft} onchange={setDraft} onclose={() => setMaking(null)} />}
-      <How open={explaining} onclose={() => setExplaining(false)} counts={status.landed ? stage.current!.game.counts : null} onhonest={() => (setExplaining(false), again())} />
+      {making && <Write lang={lang} draft={draft} onchange={setDraft} onclose={() => setMaking(false)} />}
+      <How lang={lang} open={explaining} onclose={() => setExplaining(false)} counts={status.landed ? stage.current!.game.counts : null} onhonest={() => (setExplaining(false), again())} />
     </main>
   )
 }

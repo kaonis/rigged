@@ -1,8 +1,9 @@
 /** Writes a greeting for somebody: a link and the text that goes with it. Nothing is sent from here. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Choice } from './Choice.tsx'
+import type { Lang } from './lang.ts'
 import { readName } from './name.ts'
-import { cardLink, LONGEST_NAME, SAY, textFor, type Card, type Lang } from './wishes.ts'
+import { cardLink, LONGEST_NAME, SAY, textFor, type Card } from './wishes.ts'
 
 const KEY = 'rigged-from'
 function remembered(): string {

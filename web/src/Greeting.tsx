@@ -1,10 +1,11 @@
 /** The New Year greeting: 2026 is on the table, and every smash says a bit more. */
 import { useEffect, useRef, useState } from 'react'
+import type { Lang } from './lang.ts'
 import { loadFont } from './letters.ts'
 import { Make } from './Make.tsx'
 import { SoundButton } from './SoundButton.tsx'
 import { Stage, START, type Status } from './stage/stage.ts'
-import { BALL, cardFrom, SAY, stepsOf, type Card, type Lang } from './wishes.ts'
+import { BALL, cardFrom, SAY, stepsOf, type Card } from './wishes.ts'
 
 const OLD = '2026'
 /** Senders whose name leads to their page. */

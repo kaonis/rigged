@@ -42,10 +42,10 @@ async function sharedNames() {
   await name.fill('Μάιος')
   assert.equal(await name.inputValue(), 'Μάιος')
   await page.locator('.desk .smash').click()
-  assert.equal(decodeURIComponent(new URL(page.url()).hash), '#ΜΑΪΟΣ')
+  assert.equal(decodeURIComponent(new URL(page.url()).hash), '#ΜΑΪΟΣ~en')
   await page.reload()
   await page.getByRole('button', { name: /no cheating/i }).waitFor()
-  assert.equal(decodeURIComponent(new URL(page.url()).hash), '#ΜΑΪΟΣ')
+  assert.equal(decodeURIComponent(new URL(page.url()).hash), '#ΜΑΪΟΣ~en')
 }
 
 async function delayedGreeting() {

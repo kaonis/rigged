@@ -1,8 +1,8 @@
 /** The New Year greeting in two languages: what the blocks say, what the page says, and the text to send along. */
+import type { Lang } from './lang.ts'
 import { pack, unpack } from './message.ts'
 import { readName } from './name.ts'
 
-export type Lang = 'en' | 'el'
 /** `close` is for family and friends: with a heart, and in Greek with "εσύ". `work` is for business contacts. */
 export type Card = { name: string; from: string; tone: 'close' | 'work' }
 

@@ -101,9 +101,9 @@ export class Game {
   }
 
   /** Starts afresh with this name on the table. */
-  restart(name: string) {
+  restart(name: string, tidy = true) {
     this.waiting = this.aim = this.wish = this.destination = this.resolved = null
-    this.state = this.lay(name, true)
+    this.state = this.lay(name, tidy)
     this.onchange()
   }
 

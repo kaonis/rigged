@@ -5,7 +5,7 @@ const open = async (hash = '', before) => { const p = await browser.newPage({ vi
 const note = (p) => p.textContent('[role=status]'), landed = (p, t = 20000) => p.waitForSelector('text=no cheating', { timeout: t })
 const say = (what, ok, more = '') => console.log(ok ? 'ok  ' : 'FAIL', what, more)
 await Promise.all([
-  (async () => { const p = await open('#%CE%9C%CE%91%CE%A1%CE%99%CE%91'); await landed(p); say('a link throws its name', true, decodeURIComponent(p.url().split('#')[1])); await p.close() })(),
+  (async () => { const p = await open('#%CE%9C%CE%91%CE%A1%CE%99%CE%91'); await p.waitForSelector('text=χωρίς κόλπα', { timeout: 20000 }); say('a link throws its name, and a Greek one speaks Greek', true, decodeURIComponent(p.url().split('#')[1])); await p.close() })(),
   (async () => { const p = await open('#%E0%A4%A'); await p.waitForTimeout(500); say('a broken link explains itself', (await note(p)).includes("can't spell"), await note(p)); await p.close() })(),
   (async () => { const p = await open('', (p) => p.route('**/rigged.wasm', (r) => r.abort())); await p.waitForTimeout(800); say('no physics file', (await note(p)).includes('didn’t load') && await p.isDisabled('.smash'), await note(p)); await p.close() })(),
 ])

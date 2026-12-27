@@ -214,11 +214,11 @@ export class Stage {
   }
 
   /** Clears the table and starts with this name. */
-  restart(name: string) {
+  restart(name: string, tidy = true) {
     this.wanted = this.draft = null
     this.sound.hush()
     this.scene.effects.quiet()
-    this.game.restart(name)
+    this.game.restart(name, tidy)
   }
 
   private down = (e: PointerEvent) => {

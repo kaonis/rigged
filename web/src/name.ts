@@ -19,18 +19,20 @@ const capitalsOf = (text: string) =>
 /** People type hearts and stars as emoji. */
 const signsOf = (text: string) => text.replace(/[❤♡🩷🧡💛💚💙🩵💜🖤🤍🤎💖💗💓💕💞💘💝]\uFE0F?|♥\uFE0F/gu, '♥').replace(/[⭐☆🌟]\uFE0F?|★\uFE0F/gu, '★')
 
-export type Name = { ok: true; name: string } | { ok: false; why: string }
+/** `why` is in English. With `is` and `letter` it can be said in another language. */
+export type Refusal = { ok: false; why: string; is: 'empty' | 'letter' | 'capital' | 'cut'; letter?: string }
+export type Name = { ok: true; name: string } | Refusal
 
 export function readName(text: string): Name {
   const tidy = signsOf(text).normalize('NFC').replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim()
-  if (!tidy) return { ok: false, why: 'Type a name first.' }
+  if (!tidy) return { ok: false, is: 'empty', why: 'Type a name first.' }
   const letters = [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(tidy)].map((s) => s.segment)
   const odd = letters.find((l) => !FINE.test(l))
-  if (odd) return { ok: false, why: `The blocks can't spell “${odd}” yet. Latin and Greek letters, numbers, ♥ ★ and _ . - ' work.` }
+  if (odd) return { ok: false, is: 'letter', letter: odd, why: `The blocks can't spell “${odd}” yet. Latin and Greek letters, numbers, ♥ ★ and _ . - ' work.` }
   // Some letters become multiple characters in capitals, e.g. ǰ becomes J and a combining caron.
   // The drawing and shared links both need each character to stand on its own.
   const unsupported = letters.find((l) => [...capitalsOf(l)].some((c) => !FINE.test(c)))
-  if (unsupported) return { ok: false, why: `The blocks can't spell “${unsupported}” in capitals. Try another letter.` }
+  if (unsupported) return { ok: false, is: 'capital', letter: unsupported, why: `The blocks can't spell “${unsupported}” in capitals. Try another letter.` }
   const capitals = capitalsOf(tidy)
   return { ok: true, name: [...capitals].slice(0, LONGEST).join('').trim() }
 }
