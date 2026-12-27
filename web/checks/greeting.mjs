@@ -33,13 +33,13 @@ async function card(lang, { path, name, from, work, says }) {
 }
 async function bare() {
   const p = await open(`${url}2027${end}#=broken`, { reducedMotion: 'reduce' }); await p.waitForTimeout(500); say('a broken link shows the greeting without a name', (await note(p)) === 'Goodbye, 2026. Tap anywhere to smash it.', await note(p))
-  for (const says of ['Hello, 2027', '2027 is rigged']) { await p.click('.row .smash'); await p.waitForSelector(`text=${says}`) }
-  say('works with less motion, and ends after two', (await note(p)).startsWith('2027 is rigged')); await p.close()
+  for (const says of ['Hello, 2027', 'I hope everything']) { await p.click('.row .smash'); await p.waitForSelector(`text=${says}`) }
+  say('works with less motion, and ends after two', (await note(p)) === 'I hope everything falls into place for you in 2027.'); await p.close()
 }
 const mine = process.env.ONLY
 const all = {
-  en: () => card('en', { path: '2027', name: 'Demetri', from: 'Harry', says: ['Hello, 2027', 'One more, and', '2027 is rigged. In your favour.'] }),
-  el: () => card('el', { path: 'kalixronia', name: 'Κωνσταντίνε', from: 'Harry Kaonis', work: true, says: ['Καλώς το 2027', 'Ένα ακόμα', 'Το 2027 είναι στημένο. Υπέρ σας.'] }),
+  en: () => card('en', { path: '2027', name: 'Demetri', from: 'Harry', says: ['Hello, 2027', 'One more, and', 'Hope 2027 falls into place just like that.'] }),
+  el: () => card('el', { path: 'kalixronia', name: 'Κωνσταντίνε', from: 'Harry Kaonis', work: true, says: ['Καλώς το 2027', 'Ένα ακόμα', 'Έτσι να σας πάνε όλα το 2027!'] }),
   bare,
 }
 await Promise.all(Object.entries(all).filter(([k]) => !mine || k === mine).map(([, f]) => f())); await browser.close()
