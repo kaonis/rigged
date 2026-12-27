@@ -11,6 +11,9 @@ export const SIDES = [
   { name: 'Mint', colour: '#35d0a0' },
 ]
 
+/** Another page may have colours of its own. Call this before there is a stage. */
+export const repaint = (colours: string[]) => colours.forEach((colour, i) => (SIDES[i].colour = colour))
+
 /** The number of a side, or all six from left to right. */
 export type Paint = number | 'rainbow'
 

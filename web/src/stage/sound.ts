@@ -12,11 +12,13 @@ export class Sound {
   private music: GainNode | null = null
   private material: Material = 'wood'
   on = true
+  /** Browsers allow sound only in the page that was tapped. If this one sits inside it, it borrows this. */
+  Context = AudioContext
 
   /** Browsers allow sound only after a tap or a key, so call this from one. */
   wake() {
     if (this.ac) return void this.ac.resume()
-    const ac = (this.ac = new AudioContext())
+    const ac = (this.ac = new this.Context())
     this.out = ac.createGain()
     this.out.gain.value = this.on ? 0.8 : 0
     this.out.connect(ac.createDynamicsCompressor()).connect(ac.destination)

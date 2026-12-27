@@ -6,6 +6,7 @@ import type { Ball } from './balls.ts'
 import { Game, type Take } from './game.ts'
 import { pace } from './pace.ts'
 import { Scene } from './scene.ts'
+import type { Saved } from './saved.ts'
 import { Sound } from './sound.ts'
 
 export type Status = {
@@ -25,12 +26,16 @@ export const START: Status = { loading: true, broken: false, busy: false, next: 
 const GRIP = 12
 
 export type Options = {
-  /** What lies on the table at the start. */
-  first: string
+  /** What lies on the table at the start: a name, or the blocks of a saved throw. */
+  first: string | Saved
   tidy?: boolean
   ball?: Ball
   /** How much slow motion and how much the camera moves when the ball lands, from 0 to 1. */
   drama?: number
+  /** `later` leaves the engine where it is until `load` is called. */
+  engine?: 'now' | 'later'
+  /** Part of another page, which decides the colour of the table. A tap then doesn't choose where the next ball lands. */
+  inPage?: boolean
 }
 
 export class Stage {
@@ -43,24 +48,30 @@ export class Stage {
   ontap: (() => void) | null = null
   /** Somebody turned back time. */
   onscrub = () => {}
-  private scene: Scene
+  onproblem = (_e: unknown) => {}
+  /** Is this worth hearing now? */
+  hears = (_what: 'thud' | 'knock' | 'boom') => true
+  readonly scene: Scene
   private crew: Crew | null = null
+  private coming: Promise<void> | null = null
   private broken = false
   private wanted: string | null = null
   private dirty = true
   private stopped = false
   private watch: ResizeObserver
   private calm = matchMedia('(prefers-reduced-motion: reduce)')
-  private scribe = new Scribe()
+  private helper: Scribe | null = null
+  private inPage: boolean
 
   private element: HTMLElement
   private grip: { id: number; x: number; way: number } | null = null
   private at = 1
   private wild = 0
 
-  constructor(element: HTMLElement, desk: HTMLElement, { first, tidy, ball = 'iron', drama = 0.4 }: Options) {
+  constructor(element: HTMLElement, desk: HTMLElement, { first, tidy, ball = 'iron', drama = 0.4, engine = 'now', inPage = false }: Options) {
     this.element = element
-    this.scene = new Scene(element, desk)
+    this.inPage = inPage
+    this.scene = new Scene(element, desk, inPage)
     this.scene.onwarm = () => (this.dirty = true)
     if (ball !== 'iron') this.scene.use(ball)
     this.game = new Game(
@@ -82,14 +93,14 @@ export class Stage {
       this.scene.runLight(size)
       this.onland(name)
     }
-    this.scene.effects.onboom = (size) => this.sound.boom(size)
+    this.scene.effects.onboom = (size) => this.hears('boom') && this.sound.boom(size)
     this.game.onchange = () => this.changed()
     this.game.onhit = () => {
       performance.mark('hit') // shows in the browser's timeline, and check.mjs reads it
-      this.sound.thud(ball)
-      if (!this.calm.matches) navigator.vibrate?.(ball === 'iron' ? 35 : [30, 40, 15])
+      if (this.hears('thud')) this.sound.thud(ball)
+      if (!this.calm.matches && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ball === 'iron' ? 35 : [30, 40, 15])
     }
-    this.game.onknock = (n, strength, part) => this.sound.knock(n, strength, part)
+    this.game.onknock = (n, strength, part) => this.hears('knock') && this.sound.knock(n, strength, part)
     this.game.onproblem = (e) => this.fail(e)
     this.watch = new ResizeObserver(() => {
       this.scene.resize()
@@ -100,15 +111,7 @@ export class Stage {
     element.addEventListener('pointermove', this.move)
     element.addEventListener('pointerup', this.up)
     element.addEventListener('pointercancel', this.up)
-    Crew.start().then(
-      (crew) => {
-        this.crew = crew
-        if (this.wanted) this.game.throwName(this.wanted)
-        this.wanted = null
-        this.changed()
-      },
-      (e) => this.fail(e),
-    )
+    if (engine === 'now') this.load().catch((e) => this.fail(e))
     let last = performance.now()
     const loop = (now: number) => {
       if (this.stopped) return
@@ -134,6 +137,35 @@ export class Stage {
     this.scene.wear(material, dark)
     this.sound.wear(material)
     this.dirty = true
+  }
+
+  /** Fetches the engine, once. After a failure it can be tried again. */
+  load(): Promise<void> {
+    this.coming ??= Crew.start().then(
+      (crew) => {
+        this.crew = crew
+        if (this.wanted) this.game.throwName(this.wanted)
+        this.wanted = null
+        this.changed()
+      },
+      (e) => {
+        this.coming = null
+        throw e
+      },
+    )
+    return this.coming
+  }
+  get loaded() {
+    return !!this.crew
+  }
+
+  /** The page around has changed something. */
+  redraw() {
+    this.dirty = true
+  }
+
+  private get scribe() {
+    return (this.helper ??= new Scribe())
   }
 
   /** Working out the letters takes a moment, so it starts while you type. */
@@ -195,7 +227,7 @@ export class Stage {
     if (g.way) return this.game.release()
     if (e.type !== 'pointerup' || Math.abs(e.clientX - g.x) > GRIP) return
     const p = this.scene.tableAt(e.clientX, e.clientY)
-    if (p && !(this.ontap && this.game.busy)) this.game.aimAt(p)
+    if (p && !this.inPage && !(this.ontap && this.game.busy)) this.game.aimAt(p)
     this.ontap?.()
   }
 
@@ -213,6 +245,7 @@ export class Stage {
   private fail(e: unknown) {
     console.error(e)
     this.broken = true
+    this.onproblem(e)
     this.changed()
   }
 
@@ -225,7 +258,7 @@ export class Stage {
   stop() {
     this.stopped = true
     this.watch.disconnect()
-    this.scribe.stop()
+    this.helper?.stop()
     this.scene.dispose()
   }
 }

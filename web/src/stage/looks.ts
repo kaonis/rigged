@@ -82,18 +82,21 @@ function glass(): THREE.Material {
   return m
 }
 
+/** The spot on the table under the lamp (x, z), and how much the lamp hangs there instead of in its usual place far away. */
+export const lampSpot = { value: new THREE.Vector3(0, 0, 0) }
+
 /** The light that falls through each block onto the table, away from the sun, in the colour of the side on top. */
 export function lightPools(places: THREE.InstancedBufferAttribute, most: number): THREE.InstancedMesh {
   const flat = new THREE.PlaneGeometry(2, 2)
   const material = new THREE.ShaderMaterial({
-    uniforms: { paint: { value: SIDES.map((s) => new THREE.Color(s.colour)) }, shine },
+    uniforms: { paint: { value: SIDES.map((s) => new THREE.Color(s.colour)) }, shine, lampSpot },
     transparent: true,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     vertexShader: `
-      uniform vec3 paint[6]; uniform float shine;
-      varying vec3 vPaint; varying vec2 vAt;
+      uniform vec3 paint[6]; uniform float shine; uniform vec3 lampSpot;
+      varying vec3 vPaint; varying vec2 vAt; varying float vLong;
       void main() {
         vec3 up = vec3(instanceMatrix[0].y, instanceMatrix[1].y, instanceMatrix[2].y);
         vec3 plus = pow(max(up, 0.0), vec3(4.0)), minus = pow(max(-up, 0.0), vec3(4.0));
@@ -104,17 +107,22 @@ export function lightPools(places: THREE.InstancedBufferAttribute, most: number)
         float run = (at.x - shine) / 3.2;
         vPaint *= 1.0 + 1.4 * exp(-run * run);
         vAt = position.xy;
-        vec2 away = vec2(0.794, 0.607);
-        vec2 middle = at.xz + away * (0.6 + high * 0.68);
-        vec2 spot = middle + away * position.x * (1.05 + 0.2 * high) + vec2(-away.y, away.x) * position.y * (0.8 + 0.2 * high);
+        // Every block has its own direction, away from the lamp. Right under the lamp the light is short and round, so it never spins.
+        vec2 off = (at.xz - lampSpot.xy) / 20.0;
+        vec2 slant = mix(vec2(0.794, 0.607), off * 1.2 / sqrt(1.0 + dot(off, off)), lampSpot.z);
+        float far = length(slant);
+        vec2 away = far > 0.001 ? slant / far : vec2(1.0, 0.0);
+        vLong = smoothstep(0.1, 0.75, far);
+        vec2 middle = at.xz + slant * (0.6 + high * 0.68);
+        vec2 spot = middle + away * position.x * (mix(0.8, 1.05, vLong) + 0.2 * high) + vec2(-away.y, away.x) * position.y * (0.8 + 0.2 * high);
         gl_Position = projectionMatrix * viewMatrix * vec4(spot.x, 0.012, spot.y, 1.0);
       }`,
     fragmentShader: `
-      varying vec3 vPaint; varying vec2 vAt;
+      varying vec3 vPaint; varying vec2 vAt; varying float vLong;
       void main() {
         float across = 1.0 - smoothstep(0.35, 1.0, abs(vAt.y));
         float along = smoothstep(-1.0, -0.5, vAt.x) * (1.0 - smoothstep(-0.3, 1.0, vAt.x));
-        gl_FragColor = vec4(vPaint * 0.4 * across * along, 1.0);
+        gl_FragColor = vec4(vPaint * 0.4 * mix(1.0 - smoothstep(0.35, 1.0, length(vAt)), across * along, vLong), 1.0);
         #include <colorspace_fragment>
       }`,
   })

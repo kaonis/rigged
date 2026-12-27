@@ -174,7 +174,8 @@ export class Game {
   /** Lets the ball hit the name where it stands. `saved` is that hit for the saved throw, so nothing needs to be worked out. */
   fall(saved?: Saved) {
     const s = this.state
-    if (s.is === 'falling' || s.is === 'scrubbing' ? s.round.stood : s.is === 'landed' && s.round.stood) this.wish = null
+    if (this.waiting) this.wish = { fall: true }
+    else if (s.is === 'falling' || s.is === 'scrubbing' ? s.round.stood : s.is === 'landed' && s.round.stood) this.wish = null
     else if (s.is !== 'landed') this.wish = { fall: true, saved }
     else {
       const stood = { round: s.round, take: s.take }
@@ -196,7 +197,7 @@ export class Game {
   rise() {
     const s = this.state
     const stood = s.is === 'still' ? undefined : s.round.stood
-    if (!stood || s.is === 'rewinding') this.wish = null
+    if (!stood || s.is === 'rewinding' || this.waiting) this.wish = null
     else if (s.is !== 'landed') this.wish = { fall: false }
     else this.rewind(() => (this.state = { is: 'landed', ...stood }))
     this.onchange()

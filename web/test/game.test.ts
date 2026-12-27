@@ -248,3 +248,13 @@ test('if a fall cannot be worked out, the name keeps standing', async () => {
   await vi.waitFor(() => expect(problem).toHaveBeenCalled())
   expect(game.landed).toBe('MARIA')
 })
+
+test('a fall asked for while a name waits its turn is for that name', async () => {
+  const { game, run } = await fallen()
+  game.throwName('ZOE')
+  game.fall()
+  expect(game.next).toBe('ZOE')
+  await run(() => game.fallen && !game.next && !game.busy)
+  game.rise()
+  await run(() => game.landed === 'ZOE')
+})
