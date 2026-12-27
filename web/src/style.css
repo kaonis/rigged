@@ -136,9 +136,6 @@ button {
   background-clip: padding-box !important;
   position: relative;
 }
-.paints .rainbow {
-  background: linear-gradient(90deg, #ff7fae 17%, #ee2f1b 0 33%, #ff7a00 0 50%, #ffc21a 0 67%, #fff0cc 0 83%, #35d0a0 0);
-}
 .paints button[aria-pressed='true'] {
   &::after {
     content: '';
@@ -336,6 +333,9 @@ form > .smash:only-child,
 .how a {
   color: inherit;
 }
+.how a.quiet {
+  color: var(--paper);
+}
 .how :focus-visible {
   outline-color: var(--focus);
 }
@@ -521,6 +521,59 @@ form > .smash:only-child,
   color: var(--sheet);
   background: var(--sheet-ink);
 }
+.lines {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lines li {
+  display: flex;
+  gap: 0.5rem;
+}
+.lines input {
+  height: 3rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.lines [aria-invalid='true'] {
+  border-color: var(--red);
+}
+.lines button {
+  flex: none;
+  width: 2.75rem;
+  padding: 0;
+  border: 2px solid var(--field-hint);
+  border-radius: 6px;
+}
+.lines .heart {
+  background: none;
+  font-size: 1.25rem;
+}
+.lines .heart[aria-pressed='true'] {
+  border-color: transparent;
+  color: #fff;
+  background: var(--red);
+}
+.lines button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.rainbow {
+  background: linear-gradient(90deg, #ff7fae 17%, #ee2f1b 0 33%, #ff7a00 0 50%, #ffc21a 0 67%, #fff0cc 0 83%, #35d0a0 0);
+}
+.add {
+  justify-self: start;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .send {
   display: flex;
   flex-wrap: wrap;
@@ -531,6 +584,10 @@ form > .smash:only-child,
   place-items: center;
   min-height: 3.25rem;
   text-decoration: none;
+}
+.send > :is(:disabled, [aria-disabled='true']) {
+  opacity: 0.5;
+  cursor: default;
 }
 .how .send .smash {
   flex: 1 1 14rem;

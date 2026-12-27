@@ -1,5 +1,6 @@
 /** Writes a greeting for somebody: a link and the text that goes with it. Nothing is sent from here. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Choice } from './Choice.tsx'
 import { readName } from './name.ts'
 import { cardLink, LONGEST_NAME, SAY, textFor, type Card, type Lang } from './wishes.ts'
 
@@ -10,21 +11,6 @@ function remembered(): string {
   } catch {
     return ''
   }
-}
-
-function Choice<T extends string>({ label, value, options, onpick }: { label: string; value: T; options: [T, string][]; onpick: (v: T) => void }) {
-  return (
-    <div role="group" aria-label={label}>
-      <span className="label">{label}</span>
-      <div className="choice">
-        {options.map(([v, text]) => (
-          <button key={v} type="button" aria-pressed={v === value} onClick={() => onpick(v)}>
-            {text}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string, hint?: string) => ReactNode }) {

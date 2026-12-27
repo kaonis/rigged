@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { readName } from '../src/name.ts'
-import { lineOf, linkFor, MOST, wordsFrom, type Word } from '../src/message.ts'
+import { EMPTY, hearted, linkFor, MOST, wordsFrom, wordsOf, type Word } from '../src/message.ts'
+import { langOf } from '../src/talk.ts'
 
 const party: Word[] = [{ name: 'HAPPY', paint: 'rainbow' }, { name: 'ΓΕΝΕΘΛΙΑ', paint: 3 }, { name: "O'BRIEN JOSÉ", paint: 0 }]
 const words = (hash: string) => {
@@ -41,10 +42,23 @@ test('damaged links get a reason, and empty ones are no message', () => {
   for (const none of ['', '#', '#/', '#//']) expect(wordsFrom(none)).toBeNull()
 })
 
-test('a long message is shortened from the front', () => {
-  expect(lineOf(party.slice(0, 2))).toBe('HAPPY / ΓΕΝΕΘΛΙΑ')
-  expect(lineOf([...party, ...party])).toBe("… / HAPPY / ΓΕΝΕΘΛΙΑ / O'BRIEN JOSÉ")
-  expect(lineOf([])).toBe('')
+test('empty lines are left out, and a line that cannot be spelled is named', () => {
+  const line = (name: string): Word => ({ name, paint: 2 })
+  expect(wordsOf({ lines: [line(' Χρόνια πολλά '), EMPTY, line('Zoe ❤️')], material: 'wood' })).toEqual({ words: [line('ΧΡΟΝΙΑ ΠΟΛΛΑ'), line('ZOE ♥')], odd: [] })
+  expect(wordsOf({ lines: [line('Zoe'), EMPTY, line('你好')], material: 'wood' }).odd).toEqual([2])
+  expect(wordsOf({ lines: [EMPTY, line('  ')], material: 'wood' })).toEqual({ words: [], odd: [] })
+})
+
+test('a heart goes on and off again', () => {
+  expect(hearted('Μόμα')).toBe('Μόμα ♥')
+  for (const name of ['Μόμα ♥', 'Μόμα ❤️', 'Μόμα❤ ']) expect(hearted(name)).toBe('Μόμα')
+})
+
+test('a message is answered in the language most of it is in', () => {
+  const lang = (...names: string[]) => langOf(names.map((name) => ({ name, paint: 0 })))
+  expect(lang('ΧΡΟΝΙΑ ΠΟΛΛΑ', 'ΜΟΜΑ ♥')).toBe('el')
+  expect(lang('HAPPY', 'BIRTHDAY', 'ΜΑΡΙΑ')).toBe('en')
+  expect(lang('2027', '♥')).toBe('en')
 })
 
 test('the material is in the link, and old links are wood', () => {
