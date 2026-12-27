@@ -27,7 +27,11 @@ export function readName(text: string): Name {
   const letters = [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(tidy)].map((s) => s.segment)
   const odd = letters.find((l) => !FINE.test(l))
   if (odd) return { ok: false, why: `The blocks can't spell “${odd}” yet. Latin and Greek letters, numbers, ♥ ★ and _ . - ' work.` }
-  const capitals = capitalsOf(letters.join(''))
+  // Some letters become multiple characters in capitals, e.g. ǰ becomes J and a combining caron.
+  // The drawing and shared links both need each character to stand on its own.
+  const unsupported = letters.find((l) => [...capitalsOf(l)].some((c) => !FINE.test(c)))
+  if (unsupported) return { ok: false, why: `The blocks can't spell “${unsupported}” in capitals. Try another letter.` }
+  const capitals = capitalsOf(tidy)
   return { ok: true, name: [...capitals].slice(0, LONGEST).join('').trim() }
 }
 

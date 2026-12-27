@@ -77,7 +77,10 @@ export function App() {
     setProblem(why)
     if (!read.ok || why) return
     const word = { name: read.name, paint: colour }
-    if (writing) input.current!.value = ''
+    if (writing) {
+      input.current!.value = ''
+      stage.current?.preview(null)
+    }
     write(writing ? [...words, word] : [word], writing)
   }
 
@@ -149,9 +152,10 @@ export function App() {
   /** Work out the letters while the visitor is still typing. */
   function prepare(text: string) {
     clearTimeout(typing.current)
+    const read = readName(text)
+    stage.current?.preview(read.ok ? read.name : null)
+    if (!read.ok) return
     typing.current = setTimeout(async () => {
-      const read = readName(text)
-      if (!read.ok) return
       await loadFont(read.name).catch(() => {})
       stage.current?.typed(read.name)
     }, 120)
@@ -189,6 +193,7 @@ export function App() {
   function addWord() {
     change({ ...now.current, writing: true })
     input.current!.value = ''
+    stage.current?.preview(null)
     input.current!.focus({ preventScroll: true })
   }
 

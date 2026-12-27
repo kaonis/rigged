@@ -67,6 +67,8 @@ export class Game {
   /** The name should fall as soon as it stands, or rise as soon as it has fallen. */
   private wish: { fall: true; saved?: Saved } | { fall: false } | null = null
   private aim: Point | null = null
+  private destination: Size | null = null
+  private resolved: { state: State; size: Size; to: Size; blocks: Block[]; hit: Point } | null = null
   /** What the next throw should look like from above. */
   paint: Paint = 'rainbow'
   onchange = () => {}
@@ -100,7 +102,7 @@ export class Game {
 
   /** Starts afresh with this name on the table. */
   restart(name: string) {
-    this.waiting = this.aim = this.wish = null
+    this.waiting = this.aim = this.wish = this.destination = this.resolved = null
     this.state = this.lay(name, true)
     this.onchange()
   }
@@ -126,11 +128,18 @@ export class Game {
   get next() {
     return this.waiting
   }
-  /** Where the next ball will land, if the visitor chose. */
+  /** The next word sets the bounds, but the blocks are still the ones on the table. */
+  preview(size: Size | null) {
+    this.destination = size
+  }
+
+  /** Resizing can change which landed blocks are visible. */
+  resized() {
+    this.resolved = null
+  }
+
   get target(): Point | null {
-    if (!this.aim || this.busy) return null
-    const { blocks, size } = this.start()
-    return gapNear(this.aim, blocks, size)
+    return this.aim && !this.busy ? this.resolve(this.aim, this.destination).hit : null
   }
 
   throwName(name: string) {
@@ -229,6 +238,8 @@ export class Game {
   }
 
   aimAt(p: Point) {
+    if (this.aim?.x === p.x && this.aim.z === p.z) return
+    this.resolved = null
     this.aim = p
     this.onchange()
   }
@@ -292,11 +303,23 @@ export class Game {
     return { blocks: visible(s.take, this.help.view(s.round.to)), size: s.round.to }
   }
 
-  private drop(name: string) {
+  private resolve(aim: Point, size: Size | null) {
+    const old = this.resolved
+    if (old && (old.state === this.state || (this.state.is === 'still' && old.blocks === this.state.blocks))) {
+      const to = size ?? old.size
+      if (to.w === old.to.w && to.z === old.to.z) return old
+    }
     const { blocks, size: from } = this.start()
+    const to = size ?? from
+    return (this.resolved = { state: this.state, blocks, size: from, to, hit: gapNear(aim, blocks, to) })
+  }
+
+  private drop(name: string) {
     const { spots, size: to, own } = this.help.letters(name)
-    const hit = this.aim ? gapNear(this.aim, blocks, to) : choosePlace(blocks, to, this.help.random)
-    this.aim = null
+    const aimed = this.aim && this.resolve(this.aim, to)
+    const { blocks, size: from } = aimed ?? this.start()
+    const hit = aimed?.hit ?? choosePlace(blocks, to, this.help.random)
+    this.aim = this.resolved = this.destination = null
     const round: Round = { name, before: blocks, from, to, hit, rigged: null }
     const falling: State = { is: 'falling', round, kind: 'rigged', take: null, frame: 0 }
     this.state = falling

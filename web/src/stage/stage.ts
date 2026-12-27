@@ -1,5 +1,6 @@
 /** Puts the game, the drawing, the sound and the Rust helpers together. React only listens. */
 import { Crew } from '../engine/crew.ts'
+import { layout } from '../letters.ts'
 import type { Material } from '../material.ts'
 import { Scribe } from '../scribe.ts'
 import type { Ball } from './balls.ts'
@@ -56,6 +57,7 @@ export class Stage {
   private coming: Promise<void> | null = null
   private broken = false
   private wanted: string | null = null
+  private draft: string | null = null
   private dirty = true
   private stopped = false
   private watch: ResizeObserver
@@ -104,13 +106,15 @@ export class Stage {
     this.game.onproblem = (e) => this.fail(e)
     this.watch = new ResizeObserver(() => {
       this.scene.resize()
-      this.dirty = true
+      this.game.resized()
+      this.preview(this.draft)
     })
     this.watch.observe(element)
     element.addEventListener('pointerdown', this.down)
     element.addEventListener('pointermove', this.move)
     element.addEventListener('pointerup', this.up)
     element.addEventListener('pointercancel', this.up)
+    element.addEventListener('lostpointercapture', this.up)
     if (engine === 'now') this.load().catch((e) => this.fail(e))
     let last = performance.now()
     const loop = (now: number) => {
@@ -123,6 +127,13 @@ export class Stage {
       const picture = this.game.picture()
       if (this.calm.matches) picture.shake = 0
       this.dirty = this.scene.draw(picture, this.game.target)
+      // Give even an immediate submit one frame with the final ring before the ball falls.
+      if (this.crew && this.wanted) {
+        const name = this.wanted
+        this.wanted = null
+        this.game.throwName(name)
+        this.preview(this.draft)
+      }
     }
     requestAnimationFrame(loop)
   }
@@ -144,8 +155,6 @@ export class Stage {
     this.coming ??= Crew.start().then(
       (crew) => {
         this.crew = crew
-        if (this.wanted) this.game.throwName(this.wanted)
-        this.wanted = null
         this.changed()
       },
       (e) => {
@@ -168,6 +177,13 @@ export class Stage {
     return (this.helper ??= new Scribe())
   }
 
+  preview(name: string | null) {
+    this.draft = name
+    const next = this.wanted ?? name
+    this.game.preview(next ? layout(next, this.scene.aspect).size : null)
+    this.dirty = true
+  }
+
   /** Working out the letters takes a moment, so it starts while you type. */
   typed(name: string) {
     this.scribe.typed(name, this.scene.aspect)
@@ -184,8 +200,9 @@ export class Stage {
 
   throwName(name: string) {
     performance.mark('smash')
-    if (this.crew) this.game.throwName(name)
-    else this.wanted = name
+    if (this.crew && !this.wanted && !this.game.target) return this.game.throwName(name)
+    this.wanted = name
+    this.preview(this.draft)
     this.changed()
   }
 
@@ -198,22 +215,25 @@ export class Stage {
 
   /** Clears the table and starts with this name. */
   restart(name: string) {
+    this.wanted = this.draft = null
     this.sound.hush()
     this.scene.effects.quiet()
     this.game.restart(name)
   }
 
   private down = (e: PointerEvent) => {
-    if (e.isPrimary && !this.grip) this.grip = { id: e.pointerId, x: e.clientX, way: 0 }
+    if (!e.isPrimary || this.grip || e.button !== 0) return
+    this.element.setPointerCapture(e.pointerId)
+    this.grip = { id: e.pointerId, x: e.clientX, way: 0 }
   }
   /** Dragging across the table turns back time. The first direction goes back, the other one forward again. */
   private move = (e: PointerEvent) => {
     const g = this.grip
     if (!g || g.id !== e.pointerId) return
+    if (e.pointerType === 'mouse' && !(e.buttons & 1)) return this.up(e)
     const far = e.clientX - g.x
     if (!g.way) {
       if (Math.abs(far) < GRIP || !this.game.hold()) return
-      this.element.setPointerCapture(e.pointerId)
       this.grip = { ...g, x: e.clientX, way: Math.sign(far) }
       return this.onscrub()
     }
@@ -226,6 +246,8 @@ export class Stage {
     this.grip = null
     if (g.way) return this.game.release()
     if (e.type !== 'pointerup' || Math.abs(e.clientX - g.x) > GRIP) return
+    // Capture also delivers releases over the controls. Those aren't taps on the table.
+    if (!this.element.contains(document.elementFromPoint(e.clientX, e.clientY))) return
     const p = this.scene.tableAt(e.clientX, e.clientY)
     if (p && !this.inPage && !(this.ontap && this.game.busy)) this.game.aimAt(p)
     this.ontap?.()
@@ -257,6 +279,11 @@ export class Stage {
 
   stop() {
     this.stopped = true
+    this.element.removeEventListener('pointerdown', this.down)
+    this.element.removeEventListener('pointermove', this.move)
+    this.element.removeEventListener('pointerup', this.up)
+    this.element.removeEventListener('pointercancel', this.up)
+    this.element.removeEventListener('lostpointercapture', this.up)
     this.watch.disconnect()
     this.helper?.stop()
     this.scene.dispose()

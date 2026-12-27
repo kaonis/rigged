@@ -1,5 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { FRAMES, HIT, STRIDE, times, type Block, type Request, type Throw } from '../src/engine/rust.ts'
+import { layout } from '../src/letters.ts'
+import * as ball from '../src/stage/ball.ts'
 import { Game } from '../src/stage/game.ts'
 import type { Saved } from '../src/stage/saved.ts'
 
@@ -15,7 +17,7 @@ function slide({ blocks, spots }: Request, kind: 'hop' | 'free' = 'hop'): Throw 
 
 function setup(plan = async (r: Request) => slide(r)) {
   const asked = vi.fn(plan)
-  const letters = (name: string) => ({ spots: [...name].map((c, i): [number, number] => [i * 4 - 8, c.charCodeAt(0) % 9]), size: { w: 48, z: 24 } })
+  const letters = (name: string) => ({ spots: [...name].map((c, i): [number, number] => [i * 4 - 8, c.charCodeAt(0) % 9]), size: layout(name, 1.4).size })
   // a camera that sees everything
   const game = new Game({ letters, view: () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], plan: asked, honest: async (r) => slide(r, 'free'), random: () => 0.4 }, 'HELLO')
   const run = async (until: () => boolean, most = 2000) => {
@@ -257,4 +259,57 @@ test('a fall asked for while a name waits its turn is for that name', async () =
   await run(() => game.fallen && !game.next && !game.busy)
   game.rise()
   await run(() => game.landed === 'ZOE')
+})
+
+test.each([
+  ['HAPPY NEW YEAR', 'A', 34, 0],
+  ['A', 'HAPPY NEW YEAR', 34, 0],
+  ['HAPPY NEW YEAR', 'A', -49, -30],
+  ['A', 'HAPPY NEW YEAR', -49, 30],
+] as const)('the final ring for %s → %s at (%d, %d) is the planner hit', (before, name, x, z) => {
+  const { game, asked } = setup()
+  game.restart(before)
+  game.aimAt({ x, z })
+  const original = game.target
+  const to = layout(name, 1.4).size
+  game.preview(to)
+  const ring = game.target!
+  expect(ring).not.toEqual(original)
+  expect(Math.abs(ring.x)).toBeLessThanOrEqual(to.w / 2 + 1)
+  expect(Math.abs(ring.z)).toBeLessThanOrEqual(to.z / 2 + 3)
+  game.throwName(name)
+  expect(asked.mock.calls[0][0].hit).toBe(ring)
+  expect(game.picture().hit).toBe(ring)
+})
+
+test('status, draws and launch share one solve until the aim, bounds or view change', () => {
+  using solve = vi.spyOn(ball, 'gapNear')
+  const { game, asked } = setup()
+  game.onchange = () => void game.target
+  game.aimAt({ x: -8, z: 0 })
+  for (let i = 0; i < 60; i++) expect(game.target).toBe(solve.mock.results[0].value)
+  game.aimAt({ x: -8, z: 0 })
+  expect(solve).toHaveBeenCalledTimes(1)
+  game.aimAt({ x: 4, z: 2 })
+  expect(solve).toHaveBeenCalledTimes(2)
+  game.preview(layout('HAPPY NEW YEAR', 1.4).size)
+  const ring = game.target
+  expect(solve).toHaveBeenCalledTimes(3)
+  game.resized()
+  expect(game.target).toEqual(ring)
+  expect(solve).toHaveBeenCalledTimes(4)
+  game.throwName('HAPPY NEW YEAR')
+  expect(asked.mock.calls[0][0].hit).toEqual(ring)
+  expect(solve).toHaveBeenCalledTimes(4)
+})
+
+test('an occupied aim keeps the nearest half-unit gap and tie order, including a crowded fallback', () => {
+  const p = { x: 0, z: 0 }
+  const blocks: Block[] = [{ ...p, q: [0, 0, 0, 1] }]
+  const hit = ball.gapNear(p, blocks, { w: 48, z: 24 })
+  expect(hit).toEqual({ x: -3, z: -1 })
+  expect(Math.hypot(hit.x, hit.z)).toBeGreaterThanOrEqual(3.1)
+  expect(ball.gapNear({ x: 3.125, z: 0 }, blocks, { w: 48, z: 24 })).toEqual({ x: 3.125, z: 0 })
+  const crowded = [-4, 0, 4].flatMap((x) => [-4, 0, 4].map((z) => ({ x, z, q: blocks[0].q })))
+  expect(ball.gapNear(p, crowded, { w: 6, z: 2 })).toEqual({ x: -2, z: -2 })
 })
