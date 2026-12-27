@@ -12,7 +12,11 @@ export function ballY(frame: number): number {
   return t < 0 ? BALL_R - 80 * t : BALL_R + 58 * t + 20 * t * t
 }
 
-const roomAt = (blocks: Block[], x: number, z: number) => blocks.reduce((m, b) => Math.min(m, Math.hypot(b.x - x, b.z - z)), 99)
+function roomAt(blocks: Block[], x: number, z: number) {
+  let nearest = 99 ** 2
+  for (const b of blocks) nearest = Math.min(nearest, (b.x - x) ** 2 + (b.z - z) ** 2)
+  return Math.sqrt(nearest)
+}
 
 /** A random free place near the middle, for when the visitor didn't choose. */
 export function choosePlace(blocks: Block[], size: Size, random: () => number): Point {
@@ -35,8 +39,11 @@ export function gapNear(p: Point, blocks: Block[], size: Size): Point {
   let best = { ...here, cost: Infinity }
   for (let x = -w; x <= w; x += 0.5) {
     for (let z = -d; z <= d; z += 0.5) {
+      // A closer free gap bounds the rest of the search. Keep the original order for ties.
+      const distance = Math.hypot(x - p.x, z - p.z)
+      if (distance >= best.cost) continue
       const room = roomAt(blocks, x, z)
-      const cost = Math.hypot(x - p.x, z - p.z) + (room < ROOM ? 1000 - room * 100 : 0)
+      const cost = distance + (room < ROOM ? 1000 - room * 100 : 0)
       if (cost < best.cost) best = { x, z, cost }
     }
   }
