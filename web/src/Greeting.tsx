@@ -1,5 +1,6 @@
 /** The New Year greeting: 2026 is on the table, and every smash says a bit more. */
 import { useEffect, useRef, useState } from 'react'
+import { orderLink, type Company } from './companies.ts'
 import { by, follow, tally, trouble } from './count.ts'
 import { LANGS, remember, type Lang } from './lang.ts'
 import { loadFont } from './letters.ts'
@@ -12,7 +13,10 @@ const OLD = '2026'
 /** Senders whose name leads to their page. */
 const PLACES: Record<string, string> = { 'harry kaonis': 'https://harry.kaonis.com' }
 
-export function Greeting({ lang }: { lang: Lang }) {
+/** A company's greeting is a card for business that ends in the company's own name. */
+const cardOf = (company: Company | null): Card | null => (company ? { name: company.blocks, from: '', tone: 'work' } : cardFrom(location.hash))
+
+export function Greeting({ lang, company }: { lang: Lang; company: (Company & { key: string }) | null }) {
   const table = useRef<HTMLDivElement>(null)
   const desk = useRef<HTMLDivElement>(null)
   const stage = useRef<Stage | null>(null)
@@ -20,7 +24,7 @@ export function Greeting({ lang }: { lang: Lang }) {
   const [blind, setBlind] = useState(false)
   const [sound, setSound] = useState(true)
   const [making, setMaking] = useState(location.hash === '#send')
-  const [card, setCard] = useState<Card | null>(() => cardFrom(location.hash))
+  const [card, setCard] = useState<Card | null>(() => cardOf(company))
   /** How many steps have been thrown. */
   const [at, setAt] = useState(0)
   const place = useRef({ at: 0, steps: stepsOf(card, lang), opening: false })
@@ -85,7 +89,7 @@ export function Greeting({ lang }: { lang: Lang }) {
     }
     warm(place.current.steps[0])
     const wake = () => s.sound.wake()
-    const open = () => (location.hash === '#send' ? setMaking(true) : restart(cardFrom(location.hash)))
+    const open = () => (location.hash === '#send' ? setMaking(true) : restart(cardOf(company)))
     addEventListener('pointerdown', wake, { once: true })
     addEventListener('keydown', wake, { once: true })
     addEventListener('hashchange', open)
@@ -102,9 +106,10 @@ export function Greeting({ lang }: { lang: Lang }) {
     if (blind) return say.blind(work)
     if (status.broken) return say.broken(work)
     if (status.loading && at) return say.loading
-    if (over) return say.end(work)
+    if (over) return company ? say.ours.end : say.end(work)
     if (!at) return `${card?.from ? say.from(card.from) + ' ' : ''}${say.open(work)}`
     if (!status.landed) return ''
+    if (company && at === steps.length - 1) return say.ours.last
     return say.more(work)[steps.length === 3 ? at - 1 : 0]
   }
   // Somebody who taps fast is still tapping when the buttons change.
@@ -113,6 +118,8 @@ export function Greeting({ lang }: { lang: Lang }) {
   const meant = () => performance.now() - ended.current > 700
   const other = lang === 'el' ? 'en' : 'el'
   const link = card && PLACES[card.from.toLowerCase()]
+  /** The same greeting in the other language. */
+  const switched = company ? `${pageIn(other, location.href)}?for=${company.key}` : card ? cardLink(card, other, location.href) : pageIn(other, location.href)
 
   return (
     <main className="greeting">
@@ -121,7 +128,7 @@ export function Greeting({ lang }: { lang: Lang }) {
       <div className="right">
         <SoundButton on={sound} label={say.sound} onclick={() => (stage.current?.sound.set(!sound), setSound(!sound), sound && tally.use('quiet'))} />
         {/* Each language has its own address, and the card goes along. */}
-        <a className="corner bare" lang={other} aria-label={LANGS[other]} href={by(card ? cardLink(card, other, location.href) : pageIn(other, location.href), 'switch')} onClick={() => (remember(other), tally.use('language'))}>
+        <a className="corner bare" lang={other} aria-label={LANGS[other]} href={by(switched, 'switch')} onClick={() => (remember(other), tally.use('language'))}>
           {other === 'el' ? 'ΕΛ' : 'EN'}
         </a>
       </div>
@@ -146,7 +153,20 @@ export function Greeting({ lang }: { lang: Lang }) {
             </button>
           )}
         </div>
-        <div className="signed">{over && card?.from && (link ? <a href={link}>{card.from}</a> : card.from)}</div>
+        <div className="signed">
+          {over && card?.from && (link ? <a href={link}>{card.from}</a> : card.from)}
+          {over && company?.example && say.example(company.name)}
+        </div>
+        {/* Its room is there from the start, so nothing on the table moves. */}
+        {card?.tone === 'work' && (
+          <div className="order">
+            {over && (
+              <a href={orderLink(lang)} onClick={(e) => meant() || e.preventDefault()}>
+                {say.order}
+              </a>
+            )}
+          </div>
+        )}
       </div>
       <Make open={making} lang={lang} polite={work && location.hash !== '#send'} onclose={() => setMaking(false)} />
     </main>

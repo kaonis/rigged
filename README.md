@@ -29,7 +29,7 @@ The blocks can be wood or glass (`web/src/stage/looks.ts` and `knock.ts`). That 
 
 After a throw you can drag across the table to turn back time. The page is light or dark, like the device, or as you choose.
 
-[/2027](https://rigged.kaonis.com/2027) and [/kalixronia](https://rigged.kaonis.com/kalixronia) are New Year greetings in English and Greek (`web/src/Greeting.tsx`, `wishes.ts`). Each smash says more, with fireworks (`stage/effects.ts`, `sparks.ts`), and `#send` opens a form that writes a card for somebody.
+[/2027](https://rigged.kaonis.com/2027) and [/kalixronia](https://rigged.kaonis.com/kalixronia) are New Year greetings in English and Greek (`web/src/Greeting.tsx`, `wishes.ts`). Each smash says more, with fireworks (`stage/effects.ts`, `sparks.ts`), and `#send` opens a form that writes a card for somebody. `?for=brikolino` shows the greeting in a company's colours, here an invented one (`companies.ts`).
 
 ## Folders
 
