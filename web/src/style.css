@@ -525,9 +525,19 @@ a.corner:not(:hover) {
   min-height: 1.75rem;
   margin-top: 0.25rem;
   font-weight: 600;
+  text-align: center;
   pointer-events: auto;
 }
-.signed a {
+.order {
+  min-height: 1.5rem;
+  margin-top: -0.5rem;
+  /* In one line on the narrowest phones, also in Greek. */
+  font-size: clamp(0.8125rem, 4.1vw, 0.9375rem);
+  text-align: center;
+  pointer-events: auto;
+}
+.signed a,
+.order a {
   color: inherit;
   text-underline-offset: 0.2em;
 }

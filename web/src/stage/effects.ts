@@ -6,7 +6,8 @@ import { SIDES } from '../paint.ts'
 import { BALLS, ballModel, type Ball, type BallModel } from './balls.ts'
 import { burst, Sparks } from './sparks.ts'
 
-const SKY = [...SIDES.map((s) => s.colour), '#58a8ff']
+/** Worked out when needed, because a company's page changes the colours after this file has loaded. */
+const sky = () => [...SIDES.map((s) => s.colour), '#58a8ff']
 /** How hard pieces fall, in blocks per second squared. */
 const PULL = 42
 
@@ -137,12 +138,13 @@ export class Effects {
   celebrate(now: number, { w, z }: Size, shells: number, seconds: number) {
     if (this.sky.mesh.visible === false) this.sky.clear()
     const size = Math.min(w, z * 1.7) * 0.27
+    const all = sky()
     for (let i = 0; i < shells; i++) {
       const start = now + 0.15 + (i / shells) * seconds + Math.random() * 0.12
       // Left and right in turn, and never twice in the same place.
       const side = i % 3 === 2 ? 0 : i % 2 ? 1 : -1
       const [x, y] = [(side * (0.28 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.1) * w, (Math.random() - 0.5) * z * 0.8]
-      const colours = [SKY[i % SKY.length], SKY[(i * 3 + 2) % SKY.length], '#fff3d0']
+      const colours = [all[i % all.length], all[(i * 3 + 2) % all.length], '#fff3d0']
       const big = size * (0.8 + Math.random() * 0.45)
       this.sky.add(burst([x, 7, y], big, colours, 330, start, 1.9))
       this.flashes.push({ start, colour: colours[0], x, z: y, strong: big / size })
