@@ -65,7 +65,7 @@ export function Make({ open, lang, polite, onclose }: { open: boolean; lang: Lan
   async function copy() {
     const done = await (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => true, () => false)
     setCopied(done ? 'yes' : 'no')
-    if (done) tally.made('card-copied', text)
+    if (done) tally.made('card-copied', text, true)
   }
 
   return (
@@ -89,7 +89,7 @@ export function Make({ open, lang, polite, onclose }: { open: boolean; lang: Lan
             {copied === 'yes' ? say.copied : say.copy}
           </button>
           {'share' in navigator && (
-            <button type="button" className="quiet" disabled={odd} onClick={() => void navigator.share({ text }).then(() => tally.made('card-shared', text), () => {})}>
+            <button type="button" className="quiet" disabled={odd} onClick={() => void navigator.share({ text }).then(() => tally.made('card-shared', text, true), () => {})}>
               {say.share}
             </button>
           )}

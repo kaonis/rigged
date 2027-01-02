@@ -26,6 +26,8 @@ What the page counts, and what it never sends. The totals are on a private dashb
 |---|---|---|
 | `arrive` | | Once per visit, as soon as the script runs, with the kind of device, the app it opened in, the language, and what was opened: `plain` `name` `message` `greeting` `card-close` `card-work` `form` `broken`. The counter adds the hour and the country |
 | `step` | `loaded` `smashed` `landed` `finished` `wrote` `shared` | The first time each happens. A link with one name throws it by itself, so that is `finished` and not `smashed` |
+| `reveal` | `automatic` `manual` | First completed reveal in this opening, split by whether the visitor smashed anything before it. |
+| `journey` | `editor` `sent` `copied` `shared` | After a completed reveal, the editor opened, then a link was successfully copied or shared from that editor. Each label counts once per opening. The union is `sent`. No recipient or delivery information is collected. |
 | `smashes` | `2` `3` `5` `10` `20` | When somebody has smashed that often |
 | `stay` | `10s` `30s` `1m` `3m` `10m` `30m` | When the page has been on screen that long |
 | `use` | `time` `honest` `how` `glass` `wood` `colour` `theme` `quiet` `language` `aim` `replay` | The first time |

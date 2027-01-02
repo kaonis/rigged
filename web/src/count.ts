@@ -93,7 +93,10 @@ export class Tally {
     this.#tell(name, label)
   }
   step(label: Step) {
+    const firstReveal = label === 'finished' && !this.#told.has('step finished')
     this.#once('step', label)
+    if (firstReveal) this.#once('reveal', this.#smashes ? 'manual' : 'automatic')
+    if (label === 'wrote' && this.#told.has('step finished')) this.#once('journey', 'editor')
   }
   use(label: Use) {
     this.#once('use', label)
@@ -111,8 +114,13 @@ export class Tally {
     if (this.#opened === 'name') this.step('finished')
   }
   /** Something was copied or shared. The same text counts once. It stays here. */
-  made(label: Made, text: string) {
+  made(label: Made, text: string, fromEditor = false) {
     this.step('shared')
+    // A copy from the main table after closing the editor is not an editor success.
+    if (fromEditor && this.#told.has('journey editor')) {
+      this.#once('journey', 'sent')
+      this.#once('journey', label.endsWith('-copied') ? 'copied' : 'shared')
+    }
     if (this.#made.has(label + text)) return
     this.#made.add(label + text)
     this.#tell('made', label)
@@ -152,7 +160,7 @@ export function setCounted(yes: boolean) {
 }
 
 function send(body: object) {
-  if (!on) return
+  if (!on || asksNot()) return
   // Not sendBeacon: this page hides its address from other sites, and then a beacon hides the origin too.
   fetch(TO, { method: 'POST', body: JSON.stringify(body), keepalive: true, credentials: 'omit' }).catch(() => {})
 }
