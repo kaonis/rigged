@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { arrival, by, deviceOf, insideOf, openedWith, Tally, withoutLabels, type Opened } from '../src/count.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { arrival, by, deviceOf, insideOf, openedWith, Tally, watchStays, withoutLabels, type Opened } from '../src/count.ts'
 import { linkFor } from '../src/message.ts'
 import { readName } from '../src/name.ts'
 import { cardLink } from '../src/wishes.ts'
@@ -81,5 +81,52 @@ describe('what a visit adds up to', () => {
   it('counts every different card, but not the same one twice, and never says what is in it', () => {
     const told = visit('form', (t) => (t.made('card-copied', 'Μαρία'), t.made('card-copied', 'Μαρία'), t.made('card-copied', 'Γιώργο')))
     expect(told).toEqual(['step shared', 'made card-copied', 'made card-copied'])
+  })
+})
+
+describe('foreground engagement', () => {
+  it('excludes hidden and idle time and sends each threshold only once', () => {
+    vi.useFakeTimers()
+    const page = Object.assign(new EventTarget(), { hidden: true })
+    vi.stubGlobal('document', page)
+    const labels: string[] = []
+    const stop = watchStays(label => labels.push(label))
+    try {
+      const advance = (ms: number) => vi.advanceTimersByTime(ms)
+      const show = (visible: boolean) => {
+        page.hidden = !visible
+        page.dispatchEvent(new Event('visibilitychange'))
+      }
+      advance(120_000)
+      show(true)
+      advance(4_200)
+      show(false)
+      advance(80_000)
+      show(true)
+      advance(5_799)
+      expect(labels).toEqual([])
+      advance(1)
+      expect(labels).toEqual(['10s'])
+      advance(120_000)
+      expect(labels).toEqual(['10s', '30s'])
+      page.dispatchEvent(new Event('keydown'))
+      advance(25_800)
+      expect(labels).toEqual(['10s', '30s', '1m'])
+      for (let i = 0; i < 4; i++) {
+        page.dispatchEvent(new Event('pointerdown'))
+        advance(30_000)
+      }
+      expect(labels).toEqual(['10s', '30s', '1m', '3m'])
+      stop()
+      for (let i = 0; i < 16; i++) {
+        page.dispatchEvent(new Event('wheel'))
+        advance(30_000)
+      }
+      expect(labels).toHaveLength(4)
+    } finally {
+      stop()
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
   })
 })
