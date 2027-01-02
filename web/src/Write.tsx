@@ -47,7 +47,7 @@ export function Write({ lang, draft, onchange, onclose }: { lang: Lang; draft: D
   async function copy() {
     const done = await (navigator.clipboard?.writeText(link!) ?? Promise.reject()).then(() => true, () => false)
     setCopied(done ? 'yes' : 'no')
-    if (done) tally.made('message-copied', link!)
+    if (done) tally.made('message-copied', link!, true)
   }
 
   return (
@@ -109,7 +109,7 @@ export function Write({ lang, draft, onchange, onclose }: { lang: Lang; draft: D
             {copied === 'yes' ? say.copied : say.copy}
           </button>
           {'share' in navigator && (
-            <button type="button" className="quiet" disabled={!ready} onClick={() => void navigator.share({ url: link }).then(() => tally.made('message-shared', link!), () => {})}>
+            <button type="button" className="quiet" disabled={!ready} onClick={() => void navigator.share({ url: link }).then(() => tally.made('message-shared', link!, true), () => {})}>
               {say.share}
             </button>
           )}

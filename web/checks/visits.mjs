@@ -4,7 +4,10 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import * as pw from 'playwright'
 const which = process.argv[2] ?? 'chromium', HOME = 'https://rigged.kaonis.com', all = []
 const browser = await pw[which].launch(which === 'chromium' ? { args: ['--use-angle=metal', '--enable-gpu'] } : {})
-const say = (what, ok, more = '') => console.log(ok ? 'ok  ' : 'FAIL', what, ok ? '' : more)
+const say = (what, ok, more = '') => {
+  if (!ok) process.exitCode = 1
+  console.log(ok ? 'ok  ' : 'FAIL', what, ok ? '' : more)
+}
 const headers = Object.fromEntries(readFileSync('public/_headers', 'utf8').split('\n/assets')[0].split('\n').filter((l) => /^  \S/.test(l)).map((l) => [l.slice(2, l.indexOf(':', 2)).toLowerCase(), l.slice(l.indexOf(':', 2) + 1).trim()]))
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', wasm: 'application/wasm', woff2: 'font/woff2' }
 async function visit(path, { init, block, w = 1280, h = 800, ...more } = {}) {
@@ -49,9 +52,9 @@ async function cards() {
   const v = await visit(card, { w: 390, h: 760 }), { page: p, told } = v
   say('card: a business card, in Greek, from somebody', told[0]?.w === 'card-work' && told[0].l === 'el' && told[0].x === 1, JSON.stringify(told[0]))
   await v.has('step loaded x'); for (let i = 0; i < 3; i++) { await p.click('.row .smash'); if (i < 2) await p.waitForFunction((t) => document.querySelector('[role=status]').textContent !== t && document.querySelector('[role=status]').textContent, await p.textContent('[role=status]')); await p.waitForTimeout(i < 2 ? 4500 : 0) }
-  say('card: seen to the end', await v.has('step finished x') && told.includes('smashes 3 x'), told)
+  say('card: seen to the end', await v.has('step finished x') && await v.has('reveal manual x') && told.includes('smashes 3 x'), told)
   await p.waitForSelector('.row .quiet'); await p.waitForTimeout(900); await p.click('.row .smash'); await p.waitForSelector('.make[open]'); await p.locator('.counted').scrollIntoViewIfNeeded(); await p.screenshot({ path: `../target/shots/counted-card-${which}.png` })
-  say('card: writes one too', await v.has('step wrote x'), told)
+  say('card: writes one too', await v.has('step wrote x') && await v.has('journey editor x'), told)
   const [look] = await Promise.all([v.context.waitForEvent('page'), p.click('.make .send a')]); await look.waitForSelector('canvas'); await look.waitForTimeout(1500)
   say('card: looking at their own isn’t an arrival', told.filter((t) => t.n === 'arrive').length === 1 && !look.url().includes('by='), look.url()); await look.close()
   await p.click('.make header button'); await p.click('.right a'); await p.waitForURL('**/2027*'); await p.waitForSelector('canvas'); await p.waitForTimeout(1500)
@@ -60,7 +63,7 @@ async function cards() {
   say('card: no name was sent', !/Μαρία|\\u039c|harry|#/i.test(v.raw.join()), v.raw); say('card: no address refused', !v.errors.length, v.errors); await v.context.close()
 }
 async function rest() {
-  const name = await visit('/#MARIA'); say('name: seen, but not smashed by them', await name.has('step finished x') && !name.told.includes('step smashed x') && name.told[0].w === 'name', name.told); await name.context.close()
+  const name = await visit('/#MARIA'); say('name: seen, but not smashed by them', await name.has('step finished x') && await name.has('reveal automatic x') && !name.told.includes('step smashed x') && name.told[0].w === 'name', name.told); await name.context.close()
   const message = await visit('/' + pack('HAPPY/MARIA')); say('message: arrives as one', message.told[0]?.w === 'message', message.told); await message.context.close()
   const down = await visit('/', { block: /rigged\.wasm/ }); say('no engine is trouble', await down.has('trouble load') && !down.told.includes('step loaded'), down.told); await down.context.close()
   for (const [who, init] of [['Do Not Track', () => Object.defineProperty(Navigator.prototype, 'doNotTrack', { get: () => '1' })], ['Global Privacy Control', () => Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true })], ['a robot', () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => true })]]) {

@@ -53,7 +53,30 @@ describe('what a visit adds up to', () => {
   it('counts smashes in steps', () => {
     expect(visit('plain', (t) => { for (let i = 0; i < 12; i++) t.smashed(), t.landed() })).toEqual(['step smashed', 'step landed', 'smashes 2', 'smashes 3', 'smashes 5', 'smashes 10'])
   })
-  it('does not call a link that throws its name by itself a smash', () => expect(visit('name', (t) => t.landed())).toEqual(['step finished']))
+  it('does not call a link that throws its name by itself a smash', () => expect(visit('name', (t) => t.landed())).toEqual(['step finished', 'reveal automatic']))
+  it('tracks a completed reveal followed by creation without carrying text', () => {
+    const told = visit('card-close', (t) => {
+      t.step('wrote')
+      t.made('card-copied', 'PRIVATE', true)
+      t.smashed()
+      t.step('finished')
+      t.step('finished')
+      t.made('card-shared', 'PRIVATE', true)
+      t.step('wrote')
+      t.made('name-copied', 'PRIVATE')
+      t.made('card-shared', 'PRIVATE', true)
+      t.made('card-shared', 'OTHER', true)
+      t.made('card-copied', 'PRIVATE', true)
+    })
+    expect(told.filter(n => n.startsWith('reveal') || n.startsWith('journey'))).toEqual([
+      'reveal manual', 'journey editor', 'journey sent', 'journey shared', 'journey copied',
+    ])
+    expect(told.join()).not.toMatch(/PRIVATE|OTHER/)
+  })
+  it('does not count the main copy button as sending from an editor', () => {
+    const told = visit('name', (t) => { t.landed(); t.step('wrote'); t.made('name-copied', 'PRIVATE') })
+    expect(told.filter(n => n.startsWith('journey'))).toEqual(['journey editor'])
+  })
   it('counts each thing used once', () => expect(visit('plain', (t) => (t.use('time'), t.use('time'), t.use('glass')))).toEqual(['use time', 'use glass']))
   it('counts every different card, but not the same one twice, and never says what is in it', () => {
     const told = visit('form', (t) => (t.made('card-copied', 'Μαρία'), t.made('card-copied', 'Μαρία'), t.made('card-copied', 'Γιώργο')))
