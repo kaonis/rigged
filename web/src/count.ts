@@ -135,12 +135,13 @@ const nav = navigator as Navigator & { globalPrivacyControl?: boolean }
 export const asksNot = () => nav.doNotTrack === '1' || !!nav.globalPrivacyControl
 /** A copy of this page at another address counts nothing. */
 export const counts = () => location.origin === HOME
+let refused = false
 /** The visitor's own choice. */
 export function counted(): boolean {
   try {
-    return localStorage.getItem(KEY) !== '1'
+    return !refused && localStorage.getItem(KEY) !== '1'
   } catch {
-    return true
+    return false
   }
 }
 
@@ -156,11 +157,26 @@ export function setCounted(yes: boolean) {
   } catch {
     // Then it lasts until the page is closed.
   }
-  on = yes && ready()
+  if (!yes) return stopCounting()
+  refused = false
+  on = ready()
 }
 
-function send(body: object) {
-  if (!on || asksNot()) return
+function stopCounting() {
+  on = false
+  refused = true
+  stopStays?.()
+  waiting.forEach(clearTimeout)
+  waiting.clear()
+}
+
+let dimensions: { lang: Lang; d: ReturnType<typeof deviceOf> } | undefined
+function send(body: { n: string; l?: string; i?: string; w?: string } & Arrival) {
+  if (!on) return
+  // A queued storage event may arrive after this message.
+  if (!counted() || asksNot()) return stopCounting()
+  if (body.n === 'arrive' || body.n === 'step' || body.n === 'trouble') Object.assign(body, dimensions)
+  if (body.n === 'arrive' || body.n === 'stay') Object.assign(body, { active: 1 })
   // Not sendBeacon: this page hides its address from other sites, and then a beacon hides the origin too.
   fetch(TO, { method: 'POST', body: JSON.stringify(body), keepalive: true, credentials: 'omit' }).catch(() => {})
 }
@@ -169,6 +185,43 @@ const tell = (n: string, l: string) => send({ n, l, ...from })
 export let tally = new Tally(tell)
 
 const STAYS = [[10, '10s'], [30, '30s'], [60, '1m'], [180, '3m'], [600, '10m'], [1800, '30m']] as const
+
+// Measure only visible time, with a 30-second allowance after opening, returning or input.
+// Nothing about the input is read. A delayed timer cannot extend the allowance.
+let stopStays: (() => void) | undefined
+export function watchStays(tell: (label: string) => void) {
+  let stopped = false
+  let previous = 0
+  let until = 0
+  let elapsed = 0
+  let next = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function sync(awake = false) {
+    if (stopped) return
+    clearTimeout(timer)
+    const now = performance.now()
+    elapsed += Math.max(0, Math.min(now, until) - previous)
+    previous = now
+    if (document.hidden) until = 0
+    else if (awake) until = now + 30_000
+    while (!stopped && next < STAYS.length && elapsed >= STAYS[next]![0] * 1000) tell(STAYS[next++]![1])
+    if (stopped || next === STAYS.length) return stop()
+    const wait = STAYS[next]![0] * 1000 - elapsed
+    if (now + wait <= until) timer = setTimeout(sync, Math.ceil(wait))
+  }
+  const wake = () => sync(true)
+  const inputs = ['pointerdown', 'keydown', 'wheel']
+  function stop() {
+    stopped = true
+    clearTimeout(timer)
+    document.removeEventListener('visibilitychange', wake)
+    for (const name of inputs) document.removeEventListener(name, wake, { capture: true })
+  }
+  document.addEventListener('visibilitychange', wake)
+  for (const name of inputs) document.addEventListener(name, wake, { capture: true, passive: true })
+  wake()
+  return stop
+}
 
 /** As early as possible, so that people who leave while it loads are counted too. */
 export function arrive(greeting: Lang | null) {
@@ -182,16 +235,16 @@ export function arrive(greeting: Lang | null) {
   from = { ...arrival(search, opened, document.referrer, location.hostname), ...(i !== 'browser' && { i }) }
   tally = new Tally(tell, opened)
   on = ready()
+  addEventListener('storage', e => {
+    if ((e.key === KEY || e.key === null) && (!counted() || asksNot())) stopCounting()
+  })
   if (withoutLabels(search) !== search) history.replaceState(null, '', pathname + withoutLabels(search) + hash)
-  if (way !== 'switch') send({ n: 'arrive', ...from, i, d: deviceOf(navigator.userAgent, navigator.maxTouchPoints), w: opened, l: lang })
-
-  let seen = 0
-  let next = 0
-  setInterval(() => {
-    if (document.hidden) return
-    seen += 5
-    while (next < STAYS.length && seen >= STAYS[next][0]) tell('stay', STAYS[next++][1])
-  }, 5000)
+  // A language-switch navigation has no fresh arrival denominator.
+  if (on && way !== 'switch') {
+    dimensions = { lang, d: deviceOf(navigator.userAgent, navigator.maxTouchPoints) }
+    send({ n: 'arrive', ...from, i, w: opened, l: lang })
+    stopStays = watchStays(label => tell('stay', label))
+  }
   const fail = (e: ErrorEvent | PromiseRejectionEvent) => !('message' in e && e.message.startsWith('ResizeObserver')) && trouble('script')
   addEventListener('error', fail)
   addEventListener('unhandledrejection', fail)
@@ -201,6 +254,7 @@ export function arrive(greeting: Lang | null) {
 const waiting = new Set<ReturnType<typeof setTimeout>>()
 /** Browsers also stop a download when somebody leaves. That isn't trouble, so wait a moment and see. */
 export function trouble(label: Trouble) {
+  if (!on) return
   waiting.add(setTimeout(() => tally.trouble(label), 1000))
 }
 
